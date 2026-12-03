@@ -1,0 +1,777 @@
+import { EditorState, NodeSelection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
+import { EditorView } from 'prosemirror-view';
+import { history, undo, redo } from 'prosemirror-history';
+import { Fragment, Slice } from 'prosemirror-model';
+import { schema, type ImageAlign } from './schema';
+import { parseHtml, serializeHtml, isEmptyDoc, formatHtml } from './html';
+import { markdownShortcuts, editorKeymap, baseKeys, placeholder, uploadPlaceholders, uploadKey, findUploadPlaceholder } from './plugins';
+import { createToolbar, DEFAULT_TOOLBAR } from './toolbar';
+import { DEFAULT_TEXT_COLORS, DEFAULT_HIGHLIGHT_COLORS, normalizeColor, type Swatch } from './color';
+import { markColor, setMarkColor, linkRange, selectedImage, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
+import {
+  tableEditing, isInTable, addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn,
+  toggleHeaderRow, toggleHeaderColumn, mergeCells, splitCell, deleteTable
+} from 'prosemirror-tables';
+import { gapCursor } from 'prosemirror-gapcursor';
+import { dropCursor } from 'prosemirror-dropcursor';
+import { keymap } from 'prosemirror-keymap';
+import { ImageView, FigureView, type ImageViewHooks } from './ui/imageview';
+import { showMenu, showTablePicker, showColorPicker, closeMenus, type MenuEntry } from './ui/menu';
+import { resolveMessages, addLanguage, format, type Messages } from './i18n';
+import { cleanPastedHtml, normalizeLinkInput, safeUrl } from './sanitize';
+import { openDialog } from './ui/dialog';
+import { FileApi, isImage, type FileItem, type FileManagerOptions } from './filemanager/api';
+import { FileManager } from './filemanager/ui';
+
+export type { FileManagerOptions, FileItem };
+
+export type Theme = 'light' | 'dark' | 'auto';
+
+export interface WDSEditorOptions {
+  /** CSS selector or element: a <textarea> (recommended, keeps forms working) or any container element. */
+  selector?: string | HTMLElement;
+  /** Fixed height of the editing area (px number or CSS value). Without it the editor grows with its content. */
+  height?: number | string;
+  /** Minimum height of the editing area when no fixed height is set. Default 240. */
+  minHeight?: number | string;
+  /** Initial HTML. Defaults to the textarea value / container content. */
+  content?: string;
+  placeholder?: string;
+  /** "en", "tr", any language added with WDSEditor.addLanguage, or a messages object. Defaults to the browser language. */
+  language?: string | Partial<Messages>;
+  theme?: Theme;
+  /** "default", a space separated string ("bold italic | link") or an array of item names. "|" groups items. */
+  toolbar?: 'default' | string | string[] | false;
+  /** Show the "Powered by WDS Editor" link in the status bar. Default true. */
+  branding?: boolean;
+  /** Show the word / character counter. Default true. */
+  wordCount?: boolean;
+  readOnly?: boolean;
+  /** Color palettes: hex colors or {color, name}. Defaults: 10 text colors, 6 highlight colors. */
+  colors?: { text?: Array<string | Swatch>; highlight?: Array<string | Swatch> };
+  /** Enables the file manager (image / file buttons, paste and drop uploads). See README "File manager". */
+  fileManager?: FileManagerOptions;
+  onChange?: (html: string, editor: WDSEditor) => void;
+}
+
+export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect';
+/** "upload" and "fileSelect" pass the file object ({url, name, ...}) as the second argument. */
+type Listener = (editor: WDSEditor, detail?: unknown) => void;
+
+export interface ImageAttrs {
+  src: string;
+  alt?: string;
+  title?: string | null;
+  width?: number | null;
+  height?: number | null;
+  align?: ImageAlign | null;
+}
+
+const instances = new WeakMap<HTMLElement, WDSEditor>();
+
+const cssSize = (value: number | string | undefined): string | undefined =>
+  value === undefined ? undefined : typeof value === 'number' ? `${value}px` : value;
+
+function parseToolbar(value: WDSEditorOptions['toolbar']): string[] {
+  if (value === false) return [];
+  if (value === undefined || value === 'default') return DEFAULT_TOOLBAR;
+  if (Array.isArray(value)) return value;
+  return value.split(/\s+/).filter(Boolean);
+}
+
+export class WDSEditor {
+  static readonly version = __WDS_VERSION__;
+
+  /** Adds or extends a UI language: WDSEditor.addLanguage('de', { bold: 'Fett' }). */
+  static readonly addLanguage = addLanguage;
+
+  /** Creates (or returns the existing) editor for the first element matching options.selector. */
+  static init(options: WDSEditorOptions): WDSEditor {
+    const target = typeof options.selector === 'string' ? document.querySelector<HTMLElement>(options.selector) : options.selector;
+    if (!target) throw new Error(`[WDS Editor] No element matches "${String(options.selector)}".`);
+    return instances.get(target) ?? new WDSEditor(target, options);
+  }
+
+  /** Creates editors for every element matching options.selector. */
+  static initAll(options: WDSEditorOptions & { selector: string }): WDSEditor[] {
+    return [...document.querySelectorAll<HTMLElement>(options.selector)].map((el) => instances.get(el) ?? new WDSEditor(el, options));
+  }
+
+  /** Returns the editor attached to an element (or selector), if any. */
+  static get(target: string | HTMLElement): WDSEditor | undefined {
+    const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : target;
+    return el ? instances.get(el) : undefined;
+  }
+
+  readonly root: HTMLElement;
+  readonly view: EditorView;
+  readonly t: Messages;
+
+  private readonly target: HTMLElement;
+  private readonly textarea: HTMLTextAreaElement | null;
+  private readonly options: WDSEditorOptions;
+  private readonly contentWrap: HTMLElement;
+  private readonly sourceArea: HTMLTextAreaElement;
+  private readonly counter: HTMLElement | null;
+  private readonly toolbar: { element: HTMLElement; update: (state: EditorState) => void };
+  private readonly listeners = new Map<EditorEvent, Set<Listener>>();
+  private readonly originalContent: string;
+  private readonly fileManager: FileManager | null;
+  private notice: HTMLElement | null = null;
+  private noticeTimer = 0;
+  private readonly onFormSubmit = () => this.syncTarget();
+  private readonly onKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && this.fullscreen) this.toggleFullscreen();
+  };
+  private sourceMode = false;
+  private plainPaste = false;
+  private fullscreen = false;
+  private readOnly: boolean;
+  private destroyed = false;
+  private lastHtml: string;
+
+  constructor(target: HTMLElement, options: WDSEditorOptions = {}) {
+    if (instances.has(target)) throw new Error('[WDS Editor] This element already has an editor. Use WDSEditor.get() or destroy() first.');
+    this.target = target;
+    this.options = options;
+    this.t = resolveMessages(options.language);
+    this.readOnly = !!options.readOnly;
+    this.textarea = target instanceof HTMLTextAreaElement ? target : null;
+    this.originalContent = this.textarea ? this.textarea.value : target.innerHTML;
+    const initial = options.content ?? this.originalContent;
+
+    // Layout: root > toolbar + content wrap (ProseMirror + source textarea) + status bar
+    this.root = document.createElement('div');
+    this.root.className = 'wds-editor';
+    this.root.dataset.theme = options.theme ?? 'light';
+    // Dialogs are appended to the root so they inherit the theme variables
+    this.fileManager = options.fileManager?.listUrl ? new FileManager(this.root, new FileApi(options.fileManager), this.t) : null;
+
+    this.contentWrap = document.createElement('div');
+    this.contentWrap.className = 'wds-content-wrap';
+    const height = cssSize(options.height);
+    if (height) {
+      this.contentWrap.style.height = height;
+      this.root.classList.add('wds-fixed-height');
+    } else {
+      this.contentWrap.style.minHeight = cssSize(options.minHeight ?? 240)!;
+    }
+
+    this.sourceArea = document.createElement('textarea');
+    this.sourceArea.className = 'wds-source';
+    this.sourceArea.spellcheck = false;
+    this.sourceArea.hidden = true;
+    this.sourceArea.setAttribute('aria-label', this.t.sourceLabel);
+
+    const state = EditorState.create({
+      schema,
+      doc: parseHtml(initial),
+      plugins: [
+        tableEditing(),
+        keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell }),
+        markdownShortcuts(),
+        editorKeymap({ link: () => (this.openLinkDialog(), true) }),
+        baseKeys(),
+        history(),
+        placeholder(options.placeholder ?? ''),
+        uploadPlaceholders(),
+        gapCursor(),
+        dropCursor({ class: 'wds-dropcursor', color: false })
+      ]
+    });
+
+    const imageHooks: ImageViewHooks = {
+      onEdit: () => this.openImageUrlDialog(),
+      resizeLabel: this.t.resizeImage,
+      captionPlaceholder: this.t.captionPlaceholder
+    };
+
+    this.view = new EditorView(this.contentWrap, {
+      state,
+      editable: () => !this.readOnly,
+      attributes: {
+        class: 'wds-content',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': this.t.editorLabel
+      },
+      dispatchTransaction: (tr) => this.dispatch(tr),
+      transformPastedHTML: cleanPastedHtml,
+      handlePaste: (view, event) => {
+        const data = event.clipboardData;
+        if (this.plainPaste && data) {
+          const text = data.getData('text/plain');
+          if (text) {
+            view.dispatch(view.state.tr.replaceSelection(plainTextSlice(text)).scrollIntoView());
+            return true;
+          }
+        }
+        // Screenshots and copied images arrive as files without text; text pastes (Word, web pages) go the normal way
+        if (!data?.files.length || !this.canUploadInline() || data.getData('text/plain')) return false;
+        const images = [...data.files].filter((f) => f.type.startsWith('image/'));
+        if (!images.length) return false;
+        this.uploadFiles(images);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = event.dataTransfer?.files;
+        if (moved || !files?.length || !this.canUploadInline()) return false;
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        event.preventDefault();
+        this.uploadFiles([...files], pos);
+        return true;
+      },
+      nodeViews: {
+        image: (node, view, getPos) => new ImageView(node, view, getPos, imageHooks),
+        figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks)
+      },
+      handleDOMEvents: {
+        focus: () => (this.root.classList.add('is-focused'), this.emit('focus'), false),
+        blur: () => (this.root.classList.remove('is-focused'), this.emit('blur'), false)
+      }
+    });
+    this.contentWrap.append(this.sourceArea);
+
+    this.toolbar = createToolbar(this, parseToolbar(options.toolbar), this.t);
+    if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
+      this.root.append(this.toolbar.element);
+    }
+    this.root.append(this.contentWrap);
+
+    const status = document.createElement('div');
+    status.className = 'wds-statusbar';
+    this.counter = options.wordCount === false ? null : document.createElement('span');
+    if (this.counter) {
+      this.counter.className = 'wds-counter';
+      this.counter.setAttribute('aria-live', 'off');
+      status.append(this.counter);
+    }
+    if (options.branding !== false) {
+      const brand = document.createElement('a');
+      brand.className = 'wds-branding';
+      brand.href = 'https://webdevsnippets.com/wds-editor';
+      brand.target = '_blank';
+      brand.rel = 'noopener';
+      brand.innerHTML = `${escapeText(this.t.poweredBy)} <strong>WDS Editor</strong>`;
+      status.append(brand);
+    }
+    if (status.childElementCount) this.root.append(status);
+
+    // Mount: a textarea stays in the form (hidden) and receives the HTML; other elements host the editor
+    if (this.textarea) {
+      this.textarea.style.display = 'none';
+      this.textarea.after(this.root);
+      this.textarea.form?.addEventListener('submit', this.onFormSubmit);
+    } else {
+      target.replaceChildren(this.root);
+    }
+    document.addEventListener('keydown', this.onKeydown);
+
+    instances.set(target, this);
+    this.lastHtml = this.getHTML();
+    this.syncTarget();
+    this.refresh();
+    this.emit('init');
+  }
+
+  // ---------- content ----------
+
+  getHTML(): string {
+    if (this.sourceMode) this.applySource();
+    return serializeHtml(this.view.state.doc);
+  }
+
+  /** Replaces the whole content. The change can be undone. */
+  setHTML(html: string): void {
+    if (this.sourceMode) this.sourceArea.value = formatHtml(html);
+    const doc = parseHtml(html);
+    const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content);
+    this.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)));
+  }
+
+  /** Inserts HTML at the cursor (replacing the selection). */
+  insertHTML(html: string): void {
+    const doc = parseHtml(html);
+    const slice = Slice.maxOpen(doc.content);
+    this.dispatch(this.view.state.tr.replaceSelection(slice).scrollIntoView());
+  }
+
+  getText(): string {
+    const doc = this.view.state.doc;
+    return doc.textBetween(0, doc.content.size, '\n\n', '\n');
+  }
+
+  isEmpty(): boolean {
+    return isEmptyDoc(this.view.state.doc);
+  }
+
+  // ---------- state ----------
+
+  focus(): void {
+    if (this.sourceMode) this.sourceArea.focus();
+    else this.view.focus();
+  }
+
+  setReadOnly(value: boolean): void {
+    this.readOnly = value;
+    this.root.classList.toggle('is-readonly', value);
+    this.sourceArea.readOnly = value;
+    this.view.setProps({}); // re-evaluates editable()
+    this.refresh();
+  }
+
+  isReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  /** Runs a ProseMirror command against the editor. Returns whether it applied. */
+  exec(command: Command): boolean {
+    if (this.readOnly || this.sourceMode) return false;
+    const done = command(this.view.state, (tr) => this.dispatch(tr), this.view);
+    this.view.focus();
+    return done;
+  }
+
+  undo(): void {
+    this.exec(undo);
+  }
+
+  redo(): void {
+    this.exec(redo);
+  }
+
+  // ---------- views ----------
+
+  isSourceMode(): boolean {
+    return this.sourceMode;
+  }
+
+  toggleSource(): void {
+    if (this.sourceMode) {
+      this.applySource();
+      this.sourceMode = false;
+      this.sourceArea.hidden = true;
+      this.view.dom.hidden = false;
+      this.root.classList.remove('is-source');
+      this.view.focus();
+    } else {
+      this.sourceArea.value = formatHtml(serializeHtml(this.view.state.doc));
+      this.sourceMode = true;
+      this.view.dom.hidden = true;
+      this.sourceArea.hidden = false;
+      this.root.classList.add('is-source');
+      this.sourceArea.focus();
+    }
+    this.refresh();
+  }
+
+  isFullscreen(): boolean {
+    return this.fullscreen;
+  }
+
+  toggleFullscreen(): void {
+    this.fullscreen = !this.fullscreen;
+    this.root.classList.toggle('is-fullscreen', this.fullscreen);
+    document.documentElement.classList.toggle('wds-noscroll', this.fullscreen);
+    this.refresh();
+    this.focus();
+  }
+
+  // ---------- link dialog ----------
+
+  openLinkDialog(): void {
+    if (this.readOnly || this.sourceMode) return;
+    const state = this.view.state;
+    const existing = linkRange(state);
+    const { from, to, empty } = state.selection;
+    const selectedText = empty ? '' : state.doc.textBetween(from, to, ' ');
+    const needsText = empty && !existing;
+    const t = this.t;
+
+    openDialog(this.root, {
+      title: t.link,
+      closeLabel: t.close,
+      submitLabel: t.save,
+      cancelLabel: t.cancel,
+      fields: [
+        { name: 'href', label: t.linkUrl, type: 'url', value: existing?.href ?? '', placeholder: 'https://' },
+        ...(needsText ? [{ name: 'text', label: t.linkText, type: 'text' as const, value: selectedText }] : []),
+        { name: 'title', label: t.linkTitle, type: 'text', value: existing?.title ?? '' },
+        { name: 'newTab', label: t.linkNewTab, type: 'checkbox', value: existing?.target === '_blank' }
+      ],
+      extraAction: existing ? { label: t.remove, onClick: () => this.removeLink() } : undefined,
+      validate: (values) => (normalizeLinkInput(String(values.href)) ? null : t.linkInvalid),
+      onSubmit: (values) => {
+        const href = normalizeLinkInput(String(values.href))!;
+        const attrs = { href, title: String(values.title).trim() || null, target: values.newTab ? '_blank' : null };
+        const mark = schema.marks.link.create(attrs);
+        const current = this.view.state;
+        let tr = current.tr;
+        if (existing) {
+          tr = tr.removeMark(existing.from, existing.to, schema.marks.link).addMark(existing.from, existing.to, mark);
+        } else if (needsText) {
+          const text = String(values.text ?? '').trim() || href.replace(/^mailto:/, '');
+          tr = tr.replaceSelectionWith(schema.text(text, [mark]), false);
+        } else {
+          tr = tr.addMark(current.selection.from, current.selection.to, mark);
+        }
+        this.dispatch(tr.scrollIntoView());
+      },
+      onClose: () => this.view.focus()
+    });
+  }
+
+  removeLink(): void {
+    const range = linkRange(this.view.state);
+    if (range) this.dispatch(this.view.state.tr.removeMark(range.from, range.to, schema.marks.link));
+  }
+
+  // ---------- images and files ----------
+
+  /** True when a file manager (listUrl) is configured. */
+  hasFileManager(): boolean {
+    return !!this.fileManager;
+  }
+
+  /** Inserts an image at the cursor (replacing the selection). caption: true wraps it in <figure>. Unsafe sources are ignored. */
+  insertImage(attrs: ImageAttrs & { caption?: boolean }): boolean {
+    const src = safeUrl(attrs.src);
+    if (!src || this.readOnly || this.sourceMode) return false;
+    const node = schema.nodes.image.create({
+      src,
+      alt: attrs.alt ?? '',
+      title: attrs.title ?? null,
+      width: attrs.width ?? null,
+      height: attrs.width ? attrs.height ?? null : null,
+      align: attrs.align ?? null
+    });
+    const tr = this.view.state.tr.replaceSelectionWith(node);
+    if (attrs.caption) imageToFigure(tr, tr.selection.from - 1, node.attrs);
+    this.dispatch(tr.scrollIntoView());
+    return true;
+  }
+
+  /**
+   * Image button: edits the selected image, otherwise opens the file manager (when configured)
+   * or the "image by URL" dialog.
+   */
+  openImageDialog(): void {
+    if (this.readOnly || this.sourceMode) return;
+    const current = selectedImage(this.view.state);
+    if (current || !this.fileManager) this.openImageUrlDialog();
+    else this.openFileManager('image');
+  }
+
+  /** Opens the file manager. "image" lists images (accept option, default image/*), "file" lists every file. */
+  openFileManager(mode: 'image' | 'file' = 'image'): void {
+    if (!this.fileManager || this.readOnly || this.sourceMode) return;
+    this.fileManager.open({
+      mode,
+      accept: mode === 'image' ? this.options.fileManager?.accept ?? 'image/*' : '',
+      onFromUrl: mode === 'image' ? () => this.openImageUrlDialog() : undefined,
+      onUpload: (file) => this.emit('upload', file),
+      onPick: ({ file, alt, width, align, text, caption }) => {
+        if (mode === 'image' && isImage(file)) this.insertImage({ src: file.url, alt, width, align, caption });
+        else this.insertFileLink(file, text);
+        this.emit('fileSelect', file);
+      },
+      onClose: () => this.view.focus()
+    });
+  }
+
+  /** Dialog for an image by URL, or for editing the selected image (alt text, width, alignment). */
+  private openImageUrlDialog(): void {
+    const t = this.t;
+    const current = selectedImage(this.view.state);
+    const attrs = (current?.attrs ?? {}) as Partial<ImageAttrs>;
+    openDialog(this.root, {
+      title: current ? t.imageEdit : t.image,
+      closeLabel: t.close,
+      submitLabel: current ? t.save : t.insert,
+      cancelLabel: t.cancel,
+      fields: [
+        { name: 'src', label: t.imageUrl, type: 'url', value: attrs.src ?? '', placeholder: 'https://' },
+        { name: 'alt', label: t.imageAlt, type: 'text', value: attrs.alt ?? '', hint: t.imageAltHint },
+        { name: 'width', label: t.imageWidth, type: 'number', value: attrs.width ? String(attrs.width) : '' },
+        {
+          name: 'align',
+          label: t.imageAlign,
+          type: 'select',
+          value: attrs.align ?? '',
+          options: [
+            { value: '', label: t.alignNone },
+            { value: 'left', label: t.alignLeftShort },
+            { value: 'center', label: t.alignCenterShort },
+            { value: 'right', label: t.alignRightShort }
+          ]
+        },
+        { name: 'caption', label: t.caption, type: 'checkbox', value: !!current?.figure }
+      ],
+      validate: (values) => (safeUrl(String(values.src)) && !/^(mailto|tel):/i.test(String(values.src).trim()) ? null : t.imageInvalid),
+      onSubmit: (values) => {
+        const width = parseInt(String(values.width), 10);
+        const next: ImageAttrs = {
+          src: safeUrl(String(values.src))!,
+          alt: String(values.alt).trim(),
+          width: width > 0 ? width : null,
+          align: (String(values.align) || null) as ImageAlign | null
+        };
+        const caption = !!values.caption;
+        if (current) {
+          // Keep the height only while the width is unchanged, otherwise the image would be distorted
+          const height = next.width && next.width === attrs.width ? attrs.height ?? null : null;
+          const merged = { ...attrs, ...next, height };
+          const tr = this.view.state.tr;
+          if (caption && !current.figure) imageToFigure(tr, current.pos, merged);
+          else if (!caption && current.figure) figureToImage(tr, current.pos, current.node, merged);
+          else tr.setNodeMarkup(current.pos, undefined, merged).setSelection(NodeSelection.create(tr.doc, current.pos));
+          this.dispatch(tr.scrollIntoView());
+        } else {
+          this.insertImage({ ...next, caption });
+        }
+      },
+      onClose: () => this.view.focus()
+    });
+  }
+
+  // ---------- tables ----------
+
+  /** Table button: a size picker outside tables, the row / column menu inside one. */
+  openTableMenu(anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode) return;
+    const t = this.t;
+    const state = this.view.state;
+    if (!isInTable(state)) {
+      showTablePicker(anchor, this.root, t.tableInsert, (rows, cols) => format(t.tableSize, { rows: String(rows), cols: String(cols) }), (rows, cols) =>
+        this.exec(insertTable(rows, cols))
+      );
+      return;
+    }
+    const item = (label: string, command: Command, danger = false) => ({ label, danger, enabled: command(state), run: () => this.exec(command) });
+    const entries: MenuEntry[] = [
+      item(t.rowAbove, addRowBefore),
+      item(t.rowBelow, addRowAfter),
+      item(t.colLeft, addColumnBefore),
+      item(t.colRight, addColumnAfter),
+      '|',
+      item(t.deleteRow, deleteRow),
+      item(t.deleteCol, deleteColumn),
+      '|',
+      item(t.headerRow, toggleHeaderRow),
+      item(t.headerCol, toggleHeaderColumn),
+      item(t.mergeCells, mergeCells),
+      item(t.splitCell, splitCell),
+      '|',
+      item(t.deleteTable, deleteTable, true)
+    ];
+    showMenu(anchor, this.root, entries, t.table);
+  }
+
+  // ---------- colors ----------
+
+  /** Opens the text color or highlight palette under the given toolbar button. */
+  openColorPicker(kind: 'textColor' | 'highlight', anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode) return;
+    const t = this.t;
+    const custom = kind === 'textColor' ? this.options.colors?.text : this.options.colors?.highlight;
+    const swatches = (custom ?? (kind === 'textColor' ? DEFAULT_TEXT_COLORS : DEFAULT_HIGHLIGHT_COLORS))
+      .map((s) => (typeof s === 'string' ? { color: s, name: s } : s))
+      .map((s) => ({ color: normalizeColor(s.color), label: (t as Record<string, string>)[s.name] ?? s.name }))
+      .filter((s): s is { color: string; label: string } => !!s.color);
+    showColorPicker(anchor, this.root, {
+      label: kind === 'textColor' ? t.textColor : t.highlight,
+      removeLabel: kind === 'textColor' ? t.removeColor : t.removeHighlight,
+      swatches,
+      columns: kind === 'textColor' ? 5 : 6,
+      current: markColor(this.view.state, kind),
+      onPick: (color) => this.exec(setMarkColor(kind, color))
+    });
+  }
+
+  // ---------- paste ----------
+
+  /** When on, pasted content is inserted as plain text (paragraphs and line breaks only). */
+  togglePlainPaste(value = !this.plainPaste): void {
+    this.plainPaste = value;
+    this.refresh();
+    this.view.focus();
+  }
+
+  isPlainPaste(): boolean {
+    return this.plainPaste;
+  }
+
+  /** Inserts a link to a file: links the selected text, or inserts the text (default: file name). */
+  insertFileLink(file: { url: string; name: string }, text?: string): void {
+    const href = safeUrl(file.url);
+    if (!href || this.readOnly || this.sourceMode) return;
+    const mark = schema.marks.link.create({ href });
+    const state = this.view.state;
+    const tr = state.selection.empty
+      ? state.tr.replaceSelectionWith(schema.text(text || file.name, [mark]), false)
+      : state.tr.addMark(state.selection.from, state.selection.to, mark);
+    this.dispatch(tr.scrollIntoView());
+  }
+
+  private canUploadInline(): boolean {
+    return !!this.fileManager?.api.canUpload && !this.readOnly && !this.sourceMode;
+  }
+
+  /**
+   * Uploads files to the current file manager folder and inserts them at pos (default: the cursor).
+   * Images become <img>, other files become links. A placeholder shows where each file will land.
+   */
+  uploadFiles(files: File[], pos?: number): void {
+    if (!this.canUploadInline()) return;
+    const api = this.fileManager!.api;
+    for (const file of files) {
+      const id = {};
+      let tr = this.view.state.tr;
+      if (pos === undefined && !tr.selection.empty) tr = tr.deleteSelection();
+      const at = pos ?? tr.selection.from;
+      this.dispatch(tr.setMeta(uploadKey, { add: { id, pos: at } }));
+      api
+        .upload(file, this.fileManager!.path)
+        .then((item) => {
+          if (this.destroyed) return;
+          const place = findUploadPlaceholder(this.view.state, id);
+          if (place === null) return; // the placeholder was deleted while uploading
+          const node = isImage(item)
+            ? schema.nodes.image.create({ src: item.url, alt: '' })
+            : schema.text(item.name, [schema.marks.link.create({ href: item.url })]);
+          this.dispatch(this.view.state.tr.replaceWith(place, place, node).setMeta(uploadKey, { remove: { id } }));
+          this.emit('upload', item);
+        })
+        .catch((error: Error) => {
+          if (this.destroyed) return;
+          this.dispatch(this.view.state.tr.setMeta(uploadKey, { remove: { id } }));
+          this.showNotice(format(this.t.fmUploadFailed, { name: file.name, error: error.message }));
+        });
+    }
+  }
+
+  /** Short message over the bottom of the editing area (upload errors). */
+  private showNotice(message: string): void {
+    if (!this.notice) {
+      this.notice = document.createElement('div');
+      this.notice.className = 'wds-notice';
+      this.notice.setAttribute('role', 'alert');
+      this.root.append(this.notice);
+    }
+    this.notice.textContent = message;
+    this.notice.hidden = false;
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => this.notice && (this.notice.hidden = true), 6000);
+  }
+
+  // ---------- events ----------
+
+  on(event: EditorEvent, listener: Listener): this {
+    if (!this.listeners.has(event)) this.listeners.set(event, new Set());
+    this.listeners.get(event)!.add(listener);
+    return this;
+  }
+
+  off(event: EditorEvent, listener: Listener): this {
+    this.listeners.get(event)?.delete(listener);
+    return this;
+  }
+
+  /** Removes the editor and restores the original element (the textarea keeps the latest HTML). */
+  destroy(): void {
+    if (this.destroyed) return;
+    this.emit('destroy');
+    const html = this.getHTML();
+    this.destroyed = true;
+    window.clearTimeout(this.noticeTimer);
+    closeMenus();
+    this.view.destroy();
+    document.removeEventListener('keydown', this.onKeydown);
+    if (this.fullscreen) document.documentElement.classList.remove('wds-noscroll');
+    if (this.textarea) {
+      this.textarea.form?.removeEventListener('submit', this.onFormSubmit);
+      this.textarea.value = html;
+      this.textarea.style.display = '';
+      this.root.remove();
+    } else {
+      this.target.innerHTML = html || this.originalContent;
+    }
+    instances.delete(this.target);
+    this.listeners.clear();
+  }
+
+  // ---------- internals ----------
+
+  private dispatch(tr: Transaction): void {
+    if (this.destroyed) return;
+    const state = this.view.state.apply(tr);
+    this.view.updateState(state);
+    if (tr.docChanged) {
+      const html = serializeHtml(state.doc);
+      if (html !== this.lastHtml) {
+        this.lastHtml = html;
+        this.syncTarget(html);
+        this.options.onChange?.(html, this);
+        this.emit('change');
+      }
+    }
+    this.refresh();
+  }
+
+  private applySource(): void {
+    const html = this.sourceArea.value;
+    const doc = parseHtml(html);
+    if (doc.eq(this.view.state.doc)) return;
+    const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content);
+    const state = this.view.state.apply(tr);
+    this.view.updateState(state);
+    this.lastHtml = serializeHtml(state.doc);
+    this.syncTarget(this.lastHtml);
+    this.options.onChange?.(this.lastHtml, this);
+    this.emit('change');
+  }
+
+  private syncTarget(html?: string): void {
+    if (this.textarea) this.textarea.value = html ?? this.getHTML();
+  }
+
+  private refresh(): void {
+    const state = this.view.state;
+    this.toolbar.update(state);
+    if (this.counter) {
+      const text = this.getText();
+      const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
+      const chars = text.replace(/\n/g, '').length;
+      this.counter.textContent = `${words} ${this.t.words} · ${chars} ${this.t.characters}`;
+    }
+  }
+
+  private emit(event: EditorEvent, detail?: unknown): void {
+    this.listeners.get(event)?.forEach((listener) => {
+      try {
+        listener(this, detail);
+      } catch (error) {
+        console.error(error);
+      }
+    });
+  }
+}
+
+/** Plain text -> paragraphs (blank lines) with hard breaks (single new lines). */
+export function plainTextSlice(text: string): Slice {
+  const paragraphs = text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block.split('\n');
+      const inline = lines.flatMap((line, i) => [...(i ? [schema.nodes.hard_break.create()] : []), ...(line ? [schema.text(line)] : [])]);
+      return schema.nodes.paragraph.create(null, inline);
+    });
+  return new Slice(Fragment.from(paragraphs), 1, 1);
+}
+
+function escapeText(value: string): string {
+  const span = document.createElement('span');
+  span.textContent = value;
+  return span.innerHTML;
+}

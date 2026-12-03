@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WDS Editor – development demo</title>
+  <style>
+    body { margin: 0; background: #f1f5f9; font-family: system-ui, sans-serif; color: #0f172a; }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+    h1 { margin: 0 0 4px; font-size: 28px; }
+    p.lead { margin: 0 0 24px; color: #475569; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    button { padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; font: inherit; }
+    pre#out { white-space: pre-wrap; word-break: break-word; background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 8px; font-size: 13px; min-height: 60px; }
+    label { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>WDS Editor</h1>
+    <p class="lead">Development demo. Run <code>npm run dev</code> and edit files in <code>src/</code>.</p>
+
+    <form id="post-form">
+      <label for="content">Content</label>
+      <textarea id="content" name="content"><h2>Welcome to WDS Editor</h2><p>A <strong>free</strong>, <em>open source</em> WYSIWYG editor. Try <code>Ctrl+B</code>, type <code># </code> for a heading or <code>- </code> for a list.</p><ul><li><p>Bold, italic, underline, strike</p></li><li><p>Links with <a href="https://webdevsnippets.com" target="_blank">new tab</a> option</p></li></ul><blockquote><p>Paste from Word or Google Docs and the noise is removed.</p></blockquote><p style="text-align: center">Centered paragraph</p><table><tr><th>Plan</th><th>Price</th><th>Storage</th></tr><tr><td>Free</td><td>$0</td><td>1 GB</td></tr><tr><td>Pro</td><td>$9</td><td>100 GB</td></tr></table><pre><code>const editor = WDSEditor.init({ selector: '#content' });</code></pre></textarea>
+      <div class="row">
+        <button type="submit">Submit form (shows posted value)</button>
+        <button type="button" id="get">getHTML()</button>
+        <button type="button" id="set">setHTML()</button>
+        <button type="button" id="theme">Toggle dark theme</button>
+        <button type="button" id="ro">Toggle read only</button>
+        <button type="button" id="lang">Türkçe</button>
+      </div>
+    </form>
+    <pre id="out"></pre>
+  </main>
+
+  <script type="module">
+    import { WDSEditor } from '/src/index.ts';
+
+    const out = document.getElementById('out');
+    let options = {
+      selector: '#content', placeholder: 'Start writing…', language: 'en',
+      // served by the dev server (examples/node/wds-files.mjs, files in .dev-uploads)
+      fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+    };
+    const log = (name) => (e, file) => (out.textContent = name + ': ' + JSON.stringify(file));
+    let editor = WDSEditor.init(options).on('upload', log('upload')).on('fileSelect', log('fileSelect'));
+    window.editor = editor;
+
+    document.getElementById('post-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      out.textContent = 'POST content=\n' + new FormData(e.target).get('content');
+    });
+    document.getElementById('get').onclick = () => (out.textContent = editor.getHTML());
+    document.getElementById('set').onclick = () => editor.setHTML('<p>Replaced with <strong>setHTML</strong>. <a href="javascript:alert(1)">unsafe link</a> <img src=x onerror=alert(1)></p>');
+    document.getElementById('theme').onclick = () => {
+      editor.root.dataset.theme = editor.root.dataset.theme === 'dark' ? 'light' : 'dark';
+    };
+    document.getElementById('ro').onclick = () => editor.setReadOnly(!editor.isReadOnly());
+    document.getElementById('lang').onclick = (e) => {
+      const tr = e.target.textContent === 'Türkçe';
+      editor.destroy();
+      options = { ...options, language: tr ? 'tr' : 'en', placeholder: tr ? 'Yazmaya başlayın…' : 'Start writing…' };
+      editor = WDSEditor.init(options);
+      window.editor = editor;
+      e.target.textContent = tr ? 'English' : 'Türkçe';
+    };
+  </script>
+</body>
+</html>

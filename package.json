@@ -1,0 +1,72 @@
+{
+  "name": "wds-editor",
+  "version": "1.0.0",
+  "description": "Free, open source WYSIWYG HTML editor with a built-in file manager that works from a simple JSON list.",
+  "keywords": [
+    "wysiwyg",
+    "editor",
+    "rich-text",
+    "html-editor",
+    "file-manager",
+    "image-upload",
+    "tinymce-alternative",
+    "prosemirror"
+  ],
+  "homepage": "https://webdevsnippets.com/wds-editor",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/webdevsnippets/wds-editor.git"
+  },
+  "bugs": "https://github.com/webdevsnippets/wds-editor/issues",
+  "license": "MIT",
+  "author": "WebDevSnippets (https://webdevsnippets.com)",
+  "type": "module",
+  "main": "./dist/wds-editor.umd.cjs",
+  "module": "./dist/wds-editor.js",
+  "types": "./dist/types/index.d.ts",
+  "unpkg": "./dist/wds-editor.min.js",
+  "jsdelivr": "./dist/wds-editor.min.js",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/wds-editor.js",
+      "require": "./dist/wds-editor.umd.cjs"
+    },
+    "./style.css": "./dist/wds-editor.min.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --mode iife && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test --project=edge --project=mobile",
+    "e2e:all": "playwright test"
+  },
+  "dependencies": {
+    "prosemirror-commands": "^1.7.1",
+    "prosemirror-dropcursor": "^1.8.4",
+    "prosemirror-gapcursor": "^1.4.1",
+    "prosemirror-history": "^1.4.1",
+    "prosemirror-inputrules": "^1.5.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.1",
+    "prosemirror-schema-list": "^1.5.1",
+    "prosemirror-state": "^1.4.3",
+    "prosemirror-tables": "^1.8.5",
+    "prosemirror-view": "^1.40.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.7",
+    "jsdom": "^26.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.0",
+    "vitest": "^5.1.2"
+  }
+}

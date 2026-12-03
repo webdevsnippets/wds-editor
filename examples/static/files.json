@@ -1,0 +1,10 @@
+{
+  "path": "/",
+  "folders": [],
+  "files": [
+    { "url": "/images/team.jpg", "name": "team.jpg", "type": "image/jpeg", "width": 1200, "height": 800, "size": 184320 },
+    { "url": "/images/office.webp", "name": "office.webp", "type": "image/webp", "width": 1600, "height": 900 },
+    { "url": "/docs/price-list.pdf", "name": "price-list.pdf", "type": "application/pdf", "size": 96512 }
+  ],
+  "hasMore": false
+}

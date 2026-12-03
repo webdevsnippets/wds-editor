@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.vite/
+.dev-uploads/
+examples/**/bin/
+examples/**/obj/
+examples/**/uploads/
+.e2e-uploads/
+test-results/
+playwright-report/
+.vs/

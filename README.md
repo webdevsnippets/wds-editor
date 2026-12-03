@@ -1,0 +1,184 @@
+# WDS Editor
+
+A free, open source (MIT) WYSIWYG HTML editor by [WebDevSnippets](https://webdevsnippets.com/wds-editor).
+Built on [ProseMirror](https://prosemirror.net): clean HTML output, safe paste from Word and Google Docs,
+tables (merge / split cells, header row), images with captions and a resize handle, light and dark themes,
+English and Turkish UI, and a **free built-in file manager** that works from a simple JSON list.
+
+Docs and live demo: https://webdevsnippets.com/wds-editor
+
+## Quick start (CDN / script tag)
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/wds-editor.min.css">
+<script src="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/wds-editor.min.js"></script>
+
+<form method="post">
+  <textarea id="content" name="content"><p>Hello world</p></textarea>
+  <button>Save</button>
+</form>
+
+<script>
+  const editor = WDSEditor.init({ selector: '#content' });
+</script>
+```
+
+When the target is a `<textarea>`, the editor keeps it in sync, so normal form posts keep working.
+
+## npm
+
+```bash
+npm install wds-editor
+```
+
+```js
+import { WDSEditor } from 'wds-editor';
+import 'wds-editor/style.css';
+
+const editor = WDSEditor.init({ selector: '#content', language: 'en' });
+```
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `selector` | – | CSS selector or element. A `<textarea>` is recommended. |
+| `height` / `minHeight` | auto / `240` | Fixed height, or minimum height of an auto-growing editor. |
+| `content` | textarea value | Initial HTML. |
+| `placeholder` | – | Text shown while the editor is empty. |
+| `language` | browser language | `"en"`, `"tr"`, a language added with `WDSEditor.addLanguage`, or a messages object. |
+| `theme` | `"light"` | `"light"`, `"dark"` or `"auto"`. |
+| `toolbar` | `"default"` | `"bold italic \| link"`, an array of item names, or `false`. |
+| `branding` | `true` | Shows the "Powered by WDS Editor" link. |
+| `wordCount` | `true` | Shows the word and character counter. |
+| `readOnly` | `false` | Starts in read-only mode. |
+| `fileManager` | – | Enables the file manager, see below. |
+| `colors` | built-in palettes | `{ text: ['#dc2626', ...], highlight: ['#fef08a', ...] }`, hex colors only. |
+| `onChange` | – | `(html, editor) => void` |
+
+Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file table blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText source fullscreen`.
+
+## Tables, images and paste
+
+- **Tables:** the table button shows a size picker; inside a table it opens the row / column menu
+  (insert, delete, header row / column, merge and split cells, delete table). Drag across cells to select them.
+  `Tab` moves to the next cell and adds a row in the last one.
+- **Images:** click to select, drag the corner handle to resize, double-click for alt text, width, alignment and
+  **caption** (`<figure>` + `<figcaption>`). Alignment is written as inline styles, so it works on any site.
+- **Colors:** text color and highlight use a small palette (10 text colors, 6 highlights) so content stays
+  consistent. Output: `<span style="color: #2563eb">` and `<mark style="background-color: #fef08a">`.
+  Pasted colors are kept only when they are real colors (black text and white backgrounds are dropped).
+- **Paste:** Word and Google Docs noise is removed automatically. The paste-as-text button (or `Ctrl+Shift+V`)
+  inserts plain paragraphs only.
+
+## File manager
+
+Point the editor at an endpoint that returns your files as JSON. Upload and delete are optional.
+
+```js
+WDSEditor.init({
+  selector: '#content',
+  fileManager: {
+    listUrl: '/files/list',          // required (a static /files.json works too)
+    uploadUrl: '/files/upload',      // optional: shows the Upload button, enables paste / drop uploads
+    deleteUrl: '/files/delete',      // optional: shows the Delete button
+    headers: { 'X-CSRF-TOKEN': token },
+    withCredentials: false,
+    accept: 'image/*'                // what the image button lists (default image/*)
+  }
+});
+```
+
+The image button opens the file manager (or a URL dialog without one). The file button lists every file
+and inserts a link. Double-click an image in the content to edit its alt text, width and alignment.
+
+### JSON contract (v1)
+
+`GET {listUrl}?path=/&q=&page=1`
+
+```json
+{
+  "path": "/",
+  "folders": [{ "name": "blog", "path": "/blog" }],
+  "files": [
+    { "url": "/uploads/cover.jpg", "name": "cover.jpg", "size": 184320, "type": "image/jpeg",
+      "width": 1200, "height": 800, "thumb": "/uploads/thumbs/cover.jpg", "modified": "2026-12-01T10:20:00Z" }
+  ],
+  "hasMore": false
+}
+```
+
+- Only `files[].url` and `files[].name` are required. A plain array of files works too.
+- Echo `"q"` when your server searches; otherwise the editor filters the loaded list by name.
+- `hasMore: true` shows a "Load more" button that requests the next `page`.
+
+`POST {uploadUrl}` (multipart: `file`, `path`) returns `{ "file": { ...file object } }`.
+`POST {deleteUrl}` (JSON: `{ "url": "..." }`) returns `{ "ok": true }`.
+Errors: any 4xx/5xx status, optionally with `{ "error": "Message" }`, which is shown to the user.
+
+### Server examples
+
+Ready to copy, in [`examples/`](examples):
+
+- [`node`](examples/node): no dependencies, works with `node:http`, Express and Connect (covered by the test suite)
+- [`aspnetcore`](examples/aspnetcore): minimal API
+- [`php`](examples/php): one file, no framework
+- [`static`](examples/static): a hand-written `files.json`
+
+Each keeps paths inside the upload folder, allows only listed extensions (no SVG), limits the size, cleans file
+names and never overwrites files. **Add your own authentication before going live.**
+
+## API
+
+```js
+editor.getHTML();            // clean HTML ("" when empty)
+editor.setHTML('<p>Hi</p>');
+editor.insertHTML('<strong>at cursor</strong>');
+editor.insertImage({ src: '/img/a.jpg', alt: 'A', width: 400, align: 'center' });
+editor.insertImage({ src: '/img/b.jpg', alt: 'B', caption: true });   // <figure>
+editor.openFileManager('image');   // or 'file'
+editor.togglePlainPaste(true);
+editor.getText();
+editor.isEmpty();
+editor.focus();
+editor.setReadOnly(true);
+editor.toggleSource();
+editor.toggleFullscreen();
+editor.on('change', (e) => console.log(e.getHTML()));
+editor.on('upload', (e, file) => console.log('uploaded', file.url));
+editor.on('fileSelect', (e, file) => console.log('inserted', file.url));
+editor.destroy();
+
+WDSEditor.initAll('.wds');   // every matching element
+WDSEditor.get(element);      // existing instance
+WDSEditor.version;
+```
+
+## Keyboard and markdown shortcuts
+
+`Ctrl+B / I / U`, `Ctrl+K` (link), `Ctrl+Z / Y`, `Tab / Shift+Tab` in lists.
+Typing `# ` … `#### ` makes a heading, `> ` a quote, `- ` or `1. ` a list, three backticks a code block and `---` a rule.
+
+## Security
+
+Pasted and loaded HTML is parsed into a strict schema: scripts, event handlers, styles and unknown tags are dropped,
+and `javascript:` style URLs are rejected. Always sanitize HTML on the server as well.
+
+**Content Security Policy:** the editor needs no `unsafe-eval` and no inline scripts. Colors, image alignment and
+image width are written as `style` attributes, so a strict CSP needs `style-src 'self' 'unsafe-inline'`
+(or at least `style-src-attr 'unsafe-inline'`) on the page with the editor.
+
+## Development
+
+```bash
+npm install
+npm run dev        # demo with a working file manager (files go to .dev-uploads/)
+npm test           # unit tests (Vitest + jsdom)
+npm run e2e        # browser tests in the installed Microsoft Edge, desktop + phone size
+npm run e2e:all    # also Chromium, Firefox, WebKit (run "npx playwright install" once first)
+npm run build      # dist/: ESM, UMD, IIFE (wds-editor.min.js), CSS, types
+```
+
+## License
+
+MIT © WebDevSnippets

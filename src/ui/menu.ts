@@ -1,0 +1,262 @@
+/**
+ * Small dropdown anchored to a toolbar button. It lives inside the editor root (theme variables
+ * apply), closes on Escape / outside click / item choice and gives focus back to the button's editor.
+ */
+export interface MenuItem {
+  label: string;
+  icon?: string;
+  enabled?: boolean;
+  danger?: boolean;
+  run: () => void;
+}
+
+export type MenuEntry = MenuItem | '|';
+
+let openMenu: { close: () => void } | null = null;
+
+export function closeMenus(): void {
+  openMenu?.close();
+}
+
+function createPopup(anchor: HTMLElement, host: HTMLElement, className: string, onClose?: () => void) {
+  closeMenus();
+  const popup = document.createElement('div');
+  popup.className = `wds-menu ${className}`;
+  host.append(popup);
+
+  // position: fixed escapes the editor's overflow: hidden; the popup stays in the root for the theme variables
+  const place = () => {
+    const a = anchor.getBoundingClientRect();
+    popup.style.maxHeight = '';
+    const w = popup.offsetWidth;
+    const h = popup.offsetHeight;
+    popup.style.left = `${Math.max(4, Math.min(a.left, window.innerWidth - w - 4))}px`;
+    const below = window.innerHeight - a.bottom - 8;
+    const above = a.top - 8;
+    if (h <= below || below >= above) {
+      popup.style.top = `${a.bottom + 4}px`;
+      if (h > below) popup.style.maxHeight = `${below}px`;
+    } else {
+      popup.style.top = `${Math.max(4, a.top - Math.min(h, above) - 4)}px`;
+      if (h > above) popup.style.maxHeight = `${above}px`;
+    }
+  };
+  // Follow the button when the page or the editor scrolls; close once the button is out of view
+  const onScroll = (e: Event) => {
+    if (e.target instanceof Node && popup.contains(e.target)) return;
+    const a = anchor.getBoundingClientRect();
+    if (a.bottom < 0 || a.top > window.innerHeight || !anchor.isConnected) close();
+    else place();
+  };
+
+  anchor.setAttribute('aria-expanded', 'true');
+  const onDocDown = (e: MouseEvent) => {
+    if (!popup.contains(e.target as Node) && e.target !== anchor && !anchor.contains(e.target as Node)) close();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    }
+  };
+  let closed = false;
+  function close(refocus = false): void {
+    if (closed) return;
+    closed = true;
+    popup.remove();
+    anchor.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('mousedown', onDocDown, true);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', onScroll);
+    popup.removeEventListener('keydown', onKey);
+    if (openMenu?.close === close) openMenu = null;
+    if (refocus) anchor.focus();
+    onClose?.();
+  }
+  document.addEventListener('mousedown', onDocDown, true);
+  window.addEventListener('scroll', onScroll, true);
+  window.addEventListener('resize', onScroll);
+  popup.addEventListener('keydown', onKey);
+  openMenu = { close };
+  return { popup, place, close };
+}
+
+/** A vertical list of actions (role="menu"), arrow keys move, Enter / Space run. */
+export function showMenu(anchor: HTMLElement, host: HTMLElement, entries: MenuEntry[], label: string): void {
+  const { popup, place, close } = createPopup(anchor, host, 'wds-menu-list');
+  popup.setAttribute('role', 'menu');
+  popup.setAttribute('aria-label', label);
+  for (const entry of entries) {
+    if (entry === '|') {
+      const sep = document.createElement('div');
+      sep.className = 'wds-menu-sep';
+      sep.setAttribute('role', 'separator');
+      popup.append(sep);
+      continue;
+    }
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `wds-menu-item${entry.danger ? ' is-danger' : ''}`;
+    item.setAttribute('role', 'menuitem');
+    item.tabIndex = -1;
+    item.innerHTML = entry.icon ?? '';
+    item.append(document.createTextNode(entry.label));
+    if (entry.enabled === false) item.disabled = true;
+    item.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor selection
+    item.addEventListener('click', () => {
+      close();
+      entry.run();
+    });
+    popup.append(item);
+  }
+  const items = () => [...popup.querySelectorAll<HTMLButtonElement>('.wds-menu-item:not(:disabled)')];
+  popup.addEventListener('keydown', (e) => {
+    const list = items();
+    const index = list.indexOf(document.activeElement as HTMLButtonElement);
+    let next = -1;
+    if (e.key === 'ArrowDown') next = (index + 1) % list.length;
+    else if (e.key === 'ArrowUp') next = (index - 1 + list.length) % list.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = list.length - 1;
+    else if (e.key === 'Tab') close();
+    if (next >= 0) {
+      e.preventDefault();
+      list[next]?.focus();
+    }
+  });
+  place();
+  items()[0]?.focus();
+}
+
+/** Grid picker for the size of a new table: hover / arrow keys choose, click / Enter inserts. */
+export function showTablePicker(
+  anchor: HTMLElement,
+  host: HTMLElement,
+  label: string,
+  sizeLabel: (rows: number, cols: number) => string,
+  onPick: (rows: number, cols: number) => void
+): void {
+  const ROWS = 8;
+  const COLS = 10;
+  const { popup, place, close } = createPopup(anchor, host, 'wds-table-picker');
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-label', label);
+  const grid = document.createElement('div');
+  grid.className = 'wds-picker-grid';
+  grid.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+  grid.tabIndex = 0;
+  grid.setAttribute('role', 'grid');
+  grid.setAttribute('aria-label', label);
+  const caption = document.createElement('div');
+  caption.className = 'wds-picker-label';
+  caption.setAttribute('aria-live', 'polite');
+  const cells: HTMLElement[] = [];
+  let rows = 3;
+  let cols = 3;
+  const paint = () => {
+    cells.forEach((cell, i) => cell.classList.toggle('is-on', Math.floor(i / COLS) < rows && i % COLS < cols));
+    caption.textContent = sizeLabel(rows, cols);
+    grid.setAttribute('aria-valuetext', caption.textContent);
+  };
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement('span');
+      cell.className = 'wds-picker-cell';
+      cell.addEventListener('mouseenter', () => {
+        rows = r + 1;
+        cols = c + 1;
+        paint();
+      });
+      cell.addEventListener('mousedown', (e) => e.preventDefault());
+      cell.addEventListener('click', () => {
+        close();
+        onPick(r + 1, c + 1);
+      });
+      cells.push(cell);
+      grid.append(cell);
+    }
+  }
+  grid.addEventListener('keydown', (e) => {
+    const moves: Record<string, [number, number]> = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      rows = Math.min(ROWS, Math.max(1, rows + moves[e.key][0]));
+      cols = Math.min(COLS, Math.max(1, cols + moves[e.key][1]));
+      paint();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      close();
+      onPick(rows, cols);
+    } else if (e.key === 'Tab') close();
+  });
+  popup.append(grid, caption);
+  paint();
+  place();
+  grid.focus();
+}
+
+/** Swatch palette: arrow keys move, Enter / click applies, the first button removes the color. */
+export function showColorPicker(
+  anchor: HTMLElement,
+  host: HTMLElement,
+  options: {
+    label: string;
+    removeLabel: string;
+    swatches: Array<{ color: string; label: string }>;
+    current: string | null;
+    columns: number;
+    onPick: (color: string | null) => void;
+  }
+): void {
+  const { popup, place, close } = createPopup(anchor, host, 'wds-color-picker');
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-label', options.label);
+  const pick = (color: string | null) => {
+    close();
+    options.onPick(color);
+  };
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'wds-menu-item wds-color-remove';
+  remove.innerHTML = '<span class="wds-swatch is-none" aria-hidden="true"></span>';
+  remove.append(document.createTextNode(options.removeLabel));
+  remove.addEventListener('mousedown', (e) => e.preventDefault());
+  remove.addEventListener('click', () => pick(null));
+  const grid = document.createElement('div');
+  grid.className = 'wds-swatches';
+  grid.style.gridTemplateColumns = `repeat(${options.columns}, 1fr)`;
+  for (const swatch of options.swatches) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wds-swatch';
+    button.style.background = swatch.color;
+    button.title = swatch.label;
+    button.setAttribute('aria-label', swatch.label);
+    const on = swatch.color === options.current;
+    button.setAttribute('aria-pressed', String(on));
+    if (on) button.classList.add('is-current');
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', () => pick(swatch.color));
+    grid.append(button);
+  }
+  popup.append(remove, grid);
+  popup.addEventListener('keydown', (e) => {
+    const buttons = [remove, ...grid.querySelectorAll<HTMLButtonElement>('.wds-swatch')];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const cols = options.columns;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = Math.min(buttons.length - 1, index + 1);
+    else if (e.key === 'ArrowLeft') next = Math.max(0, index - 1);
+    else if (e.key === 'ArrowDown') next = index === 0 ? 1 : Math.min(buttons.length - 1, index + cols);
+    else if (e.key === 'ArrowUp') next = index <= cols ? 0 : index - cols;
+    else if (e.key === 'Tab') close();
+    if (next >= 0) {
+      e.preventDefault();
+      buttons[next].focus();
+    }
+  });
+  place();
+  (grid.querySelector<HTMLButtonElement>('.is-current') ?? grid.querySelector<HTMLButtonElement>('.wds-swatch'))?.focus();
+}

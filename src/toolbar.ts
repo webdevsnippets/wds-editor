@@ -1,0 +1,208 @@
+import type { EditorState } from 'prosemirror-state';
+import { undoDepth, redoDepth } from 'prosemirror-history';
+import { isInTable } from 'prosemirror-tables';
+import { schema } from './schema';
+import {
+  markActive, currentBlock, setBlock, toggle, toggleList, indent, outdent, toggleBlockquote, inside,
+  setAlign, currentAlign, nearestList, insertHorizontalRule, clearFormatting, linkRange, selectedImage, markColor, type BlockKind
+} from './commands';
+import type { Messages, MessageKey } from './i18n';
+import { icons } from './ui/icons';
+import type { WDSEditor } from './editor';
+
+export interface ToolbarButton {
+  type: 'button';
+  label: MessageKey;
+  icon: string;
+  run: (editor: WDSEditor, button: HTMLButtonElement) => void;
+  /** Opens a menu or picker (sets aria-haspopup). */
+  popup?: boolean;
+  /** Color shown in the icon's bar (CSS variable --wds-swatch). */
+  swatch?: (state: EditorState) => string | null;
+  active?: (state: EditorState, editor: WDSEditor) => boolean;
+  enabled?: (state: EditorState, editor: WDSEditor) => boolean;
+  /** Button stays usable in source mode (source toggle, fullscreen). */
+  inSource?: boolean;
+  shortcut?: string;
+  /** The button is left out of the toolbar when this returns false (e.g. "file" without a file manager). */
+  available?: (editor: WDSEditor) => boolean;
+}
+
+export interface ToolbarSelect {
+  type: 'blocks';
+}
+
+export type ToolbarItem = ToolbarButton | ToolbarSelect;
+
+const cmd = (command: Parameters<WDSEditor['exec']>[0]) => (editor: WDSEditor) => editor.exec(command);
+
+export const toolbarItems: Record<string, ToolbarItem> = {
+  undo: { type: 'button', label: 'undo', icon: icons.undo, shortcut: 'Mod+Z', run: (e) => e.undo(), enabled: (s) => undoDepth(s) > 0 },
+  redo: { type: 'button', label: 'redo', icon: icons.redo, shortcut: 'Mod+Y', run: (e) => e.redo(), enabled: (s) => redoDepth(s) > 0 },
+  blocks: { type: 'blocks' },
+  bold: { type: 'button', label: 'bold', icon: icons.bold, shortcut: 'Mod+B', run: cmd(toggle('strong')), active: (s) => markActive(s, schema.marks.strong) },
+  italic: { type: 'button', label: 'italic', icon: icons.italic, shortcut: 'Mod+I', run: cmd(toggle('em')), active: (s) => markActive(s, schema.marks.em) },
+  underline: { type: 'button', label: 'underline', icon: icons.underline, shortcut: 'Mod+U', run: cmd(toggle('underline')), active: (s) => markActive(s, schema.marks.underline) },
+  strike: { type: 'button', label: 'strike', icon: icons.strike, run: cmd(toggle('strike')), active: (s) => markActive(s, schema.marks.strike) },
+  textColor: { type: 'button', label: 'textColor', icon: icons.textColor, popup: true, run: (e, b) => e.openColorPicker('textColor', b), swatch: (s) => markColor(s, 'textColor') },
+  highlight: { type: 'button', label: 'highlight', icon: icons.highlight, popup: true, run: (e, b) => e.openColorPicker('highlight', b), swatch: (s) => markColor(s, 'highlight') },
+  code: { type: 'button', label: 'code', icon: icons.code, run: cmd(toggle('code')), active: (s) => markActive(s, schema.marks.code) },
+  link: { type: 'button', label: 'link', icon: icons.link, shortcut: 'Mod+K', run: (e) => e.openLinkDialog(), active: (s) => !!linkRange(s) },
+  image: { type: 'button', label: 'image', icon: icons.image, run: (e) => e.openImageDialog(), active: (s) => !!selectedImage(s) },
+  file: { type: 'button', label: 'file', icon: icons.file, run: (e) => e.openFileManager('file'), available: (e) => e.hasFileManager() },
+  table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
+  blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
+  bulletList: { type: 'button', label: 'bulletList', icon: icons.bulletList, run: cmd(toggleList(schema.nodes.bullet_list)), active: (s) => nearestList(s) === schema.nodes.bullet_list },
+  orderedList: { type: 'button', label: 'orderedList', icon: icons.orderedList, run: cmd(toggleList(schema.nodes.ordered_list)), active: (s) => nearestList(s) === schema.nodes.ordered_list },
+  outdent: { type: 'button', label: 'outdent', icon: icons.outdent, run: cmd(outdent), enabled: (s) => outdent(s) },
+  indent: { type: 'button', label: 'indent', icon: icons.indent, run: cmd(indent), enabled: (s) => indent(s) },
+  alignLeft: { type: 'button', label: 'alignLeft', icon: icons.alignLeft, run: cmd(setAlign('left')), active: (s) => currentAlign(s) === 'left', enabled: (s) => setAlign('left')(s) },
+  alignCenter: { type: 'button', label: 'alignCenter', icon: icons.alignCenter, run: cmd(setAlign('center')), active: (s) => currentAlign(s) === 'center', enabled: (s) => setAlign('center')(s) },
+  alignRight: { type: 'button', label: 'alignRight', icon: icons.alignRight, run: cmd(setAlign('right')), active: (s) => currentAlign(s) === 'right', enabled: (s) => setAlign('right')(s) },
+  alignJustify: { type: 'button', label: 'alignJustify', icon: icons.alignJustify, run: cmd(setAlign('justify')), active: (s) => currentAlign(s) === 'justify', enabled: (s) => setAlign('justify')(s) },
+  hr: { type: 'button', label: 'hr', icon: icons.hr, run: cmd(insertHorizontalRule) },
+  clear: { type: 'button', label: 'clear', icon: icons.clear, run: cmd(clearFormatting) },
+  pasteText: { type: 'button', label: 'pasteText', icon: icons.pasteText, run: (e) => e.togglePlainPaste(), active: (_s, e) => e.isPlainPaste() },
+  source: { type: 'button', label: 'source', icon: icons.source, run: (e) => e.toggleSource(), active: (_s, e) => e.isSourceMode(), inSource: true },
+  fullscreen: { type: 'button', label: 'fullscreen', icon: icons.fullscreen, run: (e) => e.toggleFullscreen(), active: (_s, e) => e.isFullscreen(), inSource: true }
+};
+
+export const DEFAULT_TOOLBAR = [
+  'undo', 'redo', '|',
+  'blocks', '|',
+  'bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'highlight', '|',
+  'link', 'image', 'file', 'table', 'blockquote', 'bulletList', 'orderedList', 'outdent', 'indent', '|',
+  'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '|',
+  'hr', 'clear', 'pasteText', '|',
+  'source', 'fullscreen'
+];
+
+const BLOCK_OPTIONS: Array<[BlockKind, MessageKey]> = [
+  ['paragraph', 'paragraph'],
+  ['heading1', 'heading1'],
+  ['heading2', 'heading2'],
+  ['heading3', 'heading3'],
+  ['heading4', 'heading4'],
+  ['codeBlock', 'codeBlock']
+];
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navigator.platform || navigator.userAgent);
+const shortcutText = (s: string) => s.replace('Mod', isMac ? '⌘' : 'Ctrl');
+
+/** Builds the toolbar element and returns an update function called on every state change. */
+export function createToolbar(editor: WDSEditor, names: string[], t: Messages): { element: HTMLElement; update: (state: EditorState) => void } {
+  const element = document.createElement('div');
+  element.className = 'wds-toolbar';
+  element.setAttribute('role', 'toolbar');
+  element.setAttribute('aria-label', t.toolbarLabel);
+
+  const updaters: Array<(state: EditorState) => void> = [];
+  let group = document.createElement('div');
+  group.className = 'wds-group';
+  element.append(group);
+
+  for (const name of names) {
+    if (name === '|') {
+      if (group.childElementCount) {
+        group = document.createElement('div');
+        group.className = 'wds-group';
+        element.append(group);
+      }
+      continue;
+    }
+    const item = toolbarItems[name];
+    if (!item) {
+      console.warn(`[WDS Editor] Unknown toolbar item "${name}".`);
+      continue;
+    }
+
+    if (item.type === 'blocks') {
+      const select = document.createElement('select');
+      select.className = 'wds-select';
+      select.setAttribute('aria-label', t.blockType);
+      select.title = t.blockType;
+      for (const [value, key] of BLOCK_OPTIONS) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = t[key];
+        select.append(option);
+      }
+      const mixed = document.createElement('option');
+      mixed.value = '';
+      mixed.textContent = '—';
+      mixed.hidden = true;
+      select.append(mixed);
+      select.addEventListener('change', () => {
+        if (select.value) editor.exec(setBlock(select.value as BlockKind));
+        editor.focus();
+      });
+      group.append(select);
+      updaters.push((state) => {
+        select.value = currentBlock(state) ?? '';
+        select.disabled = editor.isSourceMode() || editor.isReadOnly();
+      });
+      continue;
+    }
+
+    if (item.available && !item.available(editor)) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wds-button-tool';
+    button.innerHTML = item.icon;
+    const label = t[item.label];
+    button.setAttribute('aria-label', label);
+    button.title = item.shortcut ? `${label} (${shortcutText(item.shortcut)})` : label;
+    button.dataset.item = name;
+    if (item.popup) {
+      button.setAttribute('aria-haspopup', 'true');
+      button.setAttribute('aria-expanded', 'false');
+    }
+    // mousedown would move focus out of the editor and lose the selection
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', () => {
+      if (button.disabled) return;
+      item.run(editor, button);
+    });
+    group.append(button);
+    updaters.push((state) => {
+      const blocked = (editor.isSourceMode() && !item.inSource) || (editor.isReadOnly() && !item.inSource);
+      button.disabled = blocked || (item.enabled ? !item.enabled(state, editor) : false);
+      if (item.swatch) {
+        const color = blocked ? null : item.swatch(state);
+        if (color) button.style.setProperty('--wds-swatch', color);
+        else button.style.removeProperty('--wds-swatch');
+      }
+      if (item.active) {
+        const on = !blocked && item.active(state, editor);
+        button.classList.toggle('is-active', on);
+        button.setAttribute('aria-pressed', String(on));
+      }
+    });
+  }
+
+  // Roving tabindex: the toolbar is one Tab stop, arrow keys move between controls
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return;
+    if ((event.target as HTMLElement).tagName === 'SELECT' && (event.key === 'Home' || event.key === 'End')) return;
+    const controls = [...element.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])')];
+    const index = controls.indexOf(document.activeElement as HTMLElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + controls.length) % controls.length;
+    controls.forEach((c) => (c.tabIndex = -1));
+    controls[next].tabIndex = 0;
+    controls[next].focus();
+  });
+
+  const update = (state: EditorState) => {
+    updaters.forEach((fn) => fn(state));
+    const controls = [...element.querySelectorAll<HTMLElement>('button, select')];
+    if (!controls.some((c) => c.tabIndex === 0 && !(c as HTMLButtonElement).disabled)) {
+      controls.forEach((c) => (c.tabIndex = -1));
+      const firstEnabled = controls.find((c) => !(c as HTMLButtonElement).disabled);
+      if (firstEnabled) firstEnabled.tabIndex = 0;
+    }
+  };
+  return { element, update };
+}
