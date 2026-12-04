@@ -37,3 +37,26 @@ Already handled: paths never leave `uploads/` (no `..`), allowed extension list 
 clean file names, existing files are never overwritten.
 
 Django or FastAPI: the same endpoints and the same JSON work; only the routing changes.
+
+## AI assistant (`wds_ai.py`)
+
+```bash
+pip install -r requirements.txt            # flask, anthropic
+ANTHROPIC_API_KEY=... python app.py
+python -m unittest test_ai                 # runs against a fake API, no key or cost
+```
+
+```python
+import wds_ai
+wds_ai.authorize = lambda: current_user.is_authenticated
+app.register_blueprint(wds_ai.ai)          # POST /ai
+```
+
+Page: `new WDSEditor(el, { ai: { url: '/ai' } })`. The editor posts `{ action, text, prompt?, language?, locale? }`;
+the server adds the instructions for that action (the prompts are at the top of the file, change them freely), asks
+Claude (`claude-opus-5-5`, low effort for fast answers) and streams the Markdown answer back as server-sent events
+(`data: {"text": "..."}`). If a safety check declines a text, the API continues on a fallback model in the same stream
+(`fallbacks: "default"`); if nothing can answer, the panel shows an error.
+
+Before using it on a public site: allow only your own users and add a rate limit (every request costs you money),
+and keep the API key in an environment variable, never in the page.

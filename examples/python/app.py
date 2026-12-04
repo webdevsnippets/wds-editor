@@ -25,6 +25,8 @@ from urllib.parse import quote, unquote
 
 from flask import Blueprint, Flask, abort, jsonify, request, send_from_directory
 
+from wds_ai import ai
+
 UPLOAD_DIR = Path(os.environ.get("WDS_UPLOAD_DIR", Path(__file__).parent / "uploads")).resolve()
 PUBLIC_URL = "/uploads"
 MAX_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -242,6 +244,7 @@ def create_app() -> Flask:
     # Flask rejects bigger requests with 413 before the view runs
     app.config["MAX_CONTENT_LENGTH"] = MAX_SIZE + 64 * 1024
     app.register_blueprint(files)
+    app.register_blueprint(ai)  # POST /ai, see wds_ai.py
 
     @app.errorhandler(413)
     def too_large(_error):

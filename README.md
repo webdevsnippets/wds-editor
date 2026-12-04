@@ -57,6 +57,8 @@ Examples: [React, Vue and Angular docs](https://webdevsnippets.com/wds-editor#fr
 
 Each link goes to the documentation with examples.
 
+- **[AI assistant](https://webdevsnippets.com/wds-editor#ai-assistant)**: improve, fix, shorten, translate, summarize or continue text with your own AI endpoint; the answer streams into a panel and you choose what goes in. Ready Claude endpoints for ASP.NET Core, Node.js, Python and PHP in [`examples/`](examples).
+- **[Mentions and limits](https://webdevsnippets.com/wds-editor#mentions-limits)**: `@` people and `#` tags from a list or your API; character and word limits with a live counter.
 - **[Snippet library](https://webdevsnippets.com/wds-editor#snippet-library)**: insert ready blocks (callouts, cards, pricing, FAQ, testimonials…) written with Bootstrap 5, Bootstrap 6 or Tailwind classes; their text stays editable, and a block toolbar edits, moves or deletes them.
 - **[Fonts and checklists](https://webdevsnippets.com/wds-editor#fonts-checklists)**: font, size and line spacing lists, subscript and superscript, special characters, checklists with checkboxes.
 - **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, create folders, rename, paste and drop images; your server returns a simple JSON list. Ready server code for ASP.NET Core, PHP, Node.js and Python (Flask) in [`examples/`](examples).

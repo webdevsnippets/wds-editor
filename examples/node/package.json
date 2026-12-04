@@ -1,0 +1,12 @@
+{
+  "name": "wds-editor-node-example",
+  "private": true,
+  "type": "module",
+  "description": "WDS Editor example server: file manager (no dependencies) and AI assistant (Anthropic SDK).",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}

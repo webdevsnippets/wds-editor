@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.8.0 (unreleased)
+
+- AI assistant (`ai` option, `ai` toolbar item, selection toolbar and "/" menu): improve, fix spelling and grammar,
+  shorten, lengthen, simplify, change the tone, summarize, translate, continue writing or follow your own instruction.
+  The answer streams into a panel; nothing changes until you choose Replace or Insert below, and you can ask for
+  changes first. Bring your own server: the editor posts `{ action, text, prompt?, language?, locale? }` to `ai.url`
+  (or calls `ai.request`) and reads JSON, plain text or server-sent events. Your prompts and API key stay on the
+  server. Ready endpoints using Claude for ASP.NET Core, Node.js, Python (Flask) and PHP in `examples/`.
+- Mentions and tags (`mentions` option): `@` suggests people, `#` tags, from a list, a URL (`?q=`) or a function,
+  with avatars and descriptions. They are saved as `<a data-mention="@" data-id="…">` (or `span`), so your server
+  can find them; `getMentions()` lists them and `insertMention()` adds one.
+- Character and word limits (`maxLength`, `maxWords`): typing and pasting stop at the limit (pastes are cut to fit),
+  the counter shows `n / max` and turns amber near the limit and red at it, and the `limit` event fires. Content
+  loaded over the limit can still be edited down. `getStats()` returns the counts.
+- 35 new UI texts in all 11 languages.
+
 ## 1.7.0 (2026-12-05)
 
 - Snippet library (`snippets` option, `snippets` toolbar item and "/" menu entry): ready content blocks from

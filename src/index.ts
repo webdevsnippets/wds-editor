@@ -1,7 +1,7 @@
 import './styles/wds-editor.css';
 
 export { WDSEditor } from './editor';
-export type { WDSEditorOptions, FileManagerOptions, FileItem, ImageAttrs, Theme, EditorEvent, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, CustomSlashItem, ImageOptions, A11yIssue, FontOption, SnippetOptions, SnippetBlock, SnippetFramework } from './editor';
+export type { WDSEditorOptions, FileManagerOptions, FileItem, ImageAttrs, Theme, EditorEvent, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, CustomSlashItem, ImageOptions, A11yIssue, FontOption, SnippetOptions, SnippetBlock, SnippetFramework, MentionSource, MentionItem, AiOptions, AiActionId, AiCustomAction, AiRequest } from './editor';
 export { markdownToCleanHtml as markdownToHtml, htmlToMarkdown } from './markdown';
 export { normalizeList, matchesAccept, isImage } from './filemanager/api';
 export { addLanguage, en, tr } from './i18n';

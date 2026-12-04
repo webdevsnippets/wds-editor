@@ -4,6 +4,7 @@ import { tableNodes } from 'prosemirror-tables';
 import { safeUrl, safeImageSrc } from './sanitize';
 import { videoNode } from './video';
 import { shortcodeNode } from './shortcode';
+import { mentionNode } from './mention';
 import { textColorFromCss, highlightFromCss, normalizeColor } from './color';
 
 export type Align = 'left' | 'center' | 'right' | 'justify';
@@ -329,6 +330,9 @@ const nodes: Record<string, NodeSpec> = {
 
   /** [gallery id="3"]: kept as text in the HTML, shown as a chip (shortcodes option). */
   shortcode: shortcodeNode,
+
+  /** @mention or #tag chip (mentions option): <a|span class="mention" data-mention="@" data-id="…">. */
+  mention: mentionNode,
 
   hard_break: {
     inline: true,

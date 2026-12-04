@@ -1,0 +1,10 @@
+{
+  "name": "webdevsnippets/wds-editor-php-example",
+  "description": "WDS Editor example endpoints: file manager (files.php) and AI assistant (ai.php)",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.1",
+    "anthropic-ai/sdk": "*"
+  }
+}

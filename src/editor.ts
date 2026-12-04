@@ -29,7 +29,7 @@ import { VideoView, videoEmbedUrl } from './video';
 import { FindPanel, findPlugin } from './find';
 import { Autosave, type AutosaveOptions } from './autosave';
 import { codeHighlight, CodeBlockView, normalizeLanguages, type CodeLanguage } from './highlight';
-import { markdownToHtml, docToMarkdown, looksLikeMarkdown, hasSemanticHtml } from './markdown';
+import { markdownToHtml, markdownToCleanHtml, docToMarkdown, looksLikeMarkdown, hasSemanticHtml } from './markdown';
 import { slashPlugin, type SlashItem } from './ui/slash';
 import { BubbleToolbar, DEFAULT_BUBBLE_TOOLBAR } from './ui/bubble';
 import { setBlock, toggleList, toggleBlockquote, insertHorizontalRule } from './commands';
@@ -43,8 +43,13 @@ import { TaskItemView } from './ui/taskview';
 import { BlockToolbar, blockOutline } from './ui/blockbar';
 import { openSnippetPicker } from './ui/snippetpicker';
 import { normalizeSnippetOptions, type SnippetOptions, type SnippetBlock, type SnippetFramework, type NormalizedSnippetOptions } from './snippets';
+import { normalizeAiOptions, type AiOptions, type AiActionId, type AiCustomAction, type AiRequest, type NormalizedAiOptions } from './ai';
+import { openAiPanel } from './ui/aipanel';
+import { mentionPlugin, normalizeMentions, mentionUrl, collectMentions, type MentionSource, type MentionItem, type NormalizedMentionSource } from './mention';
+import { limitPlugin, limitKey, normalizeLimits, docText, textStats, exceeds, fitText, roomLeft, sliceText, type Limits, type TextStats } from './limit';
 import { normalizeFontOptions, DEFAULT_FONT_SIZES, DEFAULT_FONT_FAMILIES, DEFAULT_LINE_HEIGHTS, type FontOption } from './fonts';
 
+export type { MentionSource, MentionItem, AiOptions, AiActionId, AiCustomAction, AiRequest };
 export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue, FontOption, SnippetOptions, SnippetBlock, SnippetFramework };
 
 /** An entry of the "/" menu added with the slashItems option or editor.addSlashItem(). */
@@ -86,6 +91,24 @@ export interface WDSEditorOptions {
   branding?: boolean;
   /** Show the word / character counter. Default true. */
   wordCount?: boolean;
+  /**
+   * Maximum number of characters (counted like the status bar: spaces count, line breaks do not). Typing stops at the
+   * limit and longer pastes are cut. Content loaded above the limit can still be shortened. The server must check too.
+   */
+  maxLength?: number;
+  /** Maximum number of words, with the same behavior as maxLength. */
+  maxWords?: number;
+  /**
+   * @mentions and #tags: { trigger: '@', source: '/api/users' | items | (query) => items, url: '/users/{id}' }, or a list
+   * of them (one per trigger). Chosen items become chips; the HTML is <a class="mention" data-mention="@" data-id="…">.
+   */
+  mentions?: MentionSource | MentionSource[];
+  /**
+   * AI assistant with your own server: { url } (POST { action, text, prompt?, language? }, answer Markdown as JSON
+   * { text } or a stream) or { request(req, signal) }. Improve, fix, shorten, translate, continue writing, ask anything.
+   * The API key stays on your server. See README "AI assistant".
+   */
+  ai?: AiOptions;
   readOnly?: boolean;
   /** Font size list: CSS sizes ("18px", "1.25rem") or { value, label }. Default 12px – 48px. */
   fontSizes?: Array<string | FontOption>;
@@ -152,8 +175,11 @@ export interface WDSEditorOptions {
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
-export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect';
-/** "upload" and "fileSelect" pass the file object ({url, name, ...}) as the second argument. */
+export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect' | 'limit';
+/**
+ * "upload" and "fileSelect" pass the file object ({url, name, ...}) as the second argument;
+ * "limit" (a change was refused by maxLength / maxWords) passes { words, characters }.
+ */
 type Listener = (editor: WDSEditor, detail?: unknown) => void;
 
 export interface ImageAttrs {
@@ -225,6 +251,9 @@ export class WDSEditor {
   private readonly bubble: BubbleToolbar | null;
   private readonly blockbar: BlockToolbar;
   private readonly snippets: NormalizedSnippetOptions | null;
+  private readonly limits: Limits | null;
+  private readonly mentions: NormalizedMentionSource[];
+  private readonly ai: NormalizedAiOptions | null;
   private notice: HTMLElement | null = null;
   private noticeTimer = 0;
   private readonly onFormSubmit = () => {
@@ -293,12 +322,26 @@ export class WDSEditor {
     this.sourceArea.setAttribute('aria-label', this.t.sourceLabel);
 
     this.snippets = normalizeSnippetOptions(options.snippets);
+    this.limits = normalizeLimits(options.maxLength, options.maxWords);
+    this.mentions = normalizeMentions(options.mentions);
+    this.ai = normalizeAiOptions(options.ai);
     this.shortcodes = normalizeShortcodes(options.shortcodes);
     const shortcodeNames = this.shortcodes.map((s) => s.name);
     let state = EditorState.create({
       schema,
       doc: parseHtml(initial),
       plugins: [
+        ...(this.limits ? [limitPlugin(this.limits, () => this.onLimit())] : []),
+        ...(this.mentions.length
+          ? [
+              mentionPlugin(
+                this.root,
+                this.mentions,
+                { list: this.t.mentionList, loading: this.t.mentionLoading, empty: this.t.noMatches, failed: this.t.mentionFailed, create: this.t.mentionCreate },
+                (_view, range, source, item) => this.insertMentionAt(range, source, item)
+              )
+            ]
+          : []),
         ...(shortcodePlugin(schema, shortcodeNames) ? [shortcodePlugin(schema, shortcodeNames)!] : []),
         ...(options.slashMenu !== false ? [slashPlugin(this.root, () => this.slashItems(), { menu: this.t.slashMenu })] : []),
         tableEditing(),
@@ -316,7 +359,7 @@ export class WDSEditor {
         blockOutline(() => !this.readOnly && !this.sourceMode)
       ]
     });
-    if (shortcodeNames.length) state = state.apply(convertDocument(state.tr, schema, shortcodeNames).setMeta('addToHistory', false));
+    if (shortcodeNames.length) state = state.apply(convertDocument(state.tr, schema, shortcodeNames).setMeta('addToHistory', false).setMeta(limitKey, 'skip'));
 
     // Site styles: the editor's own typography steps aside and the content uses the site's CSS
     // The snippet library brings its framework CSS when the site's own CSS is not given
@@ -345,8 +388,9 @@ export class WDSEditor {
       },
       dispatchTransaction: (tr) => this.dispatch(tr),
       transformPastedHTML: cleanPastedHtml,
-      handlePaste: (view, event) => {
+      handlePaste: (view, event, slice) => {
         const data = event.clipboardData;
+        if (this.limits && this.pasteOverLimit(view.state, slice, data)) return true;
         if (this.plainPaste && data) {
           const text = data.getData('text/plain');
           if (text) {
@@ -408,7 +452,7 @@ export class WDSEditor {
     if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
       this.root.append(this.toolbar.element);
     }
-    const bubbleItems = options.bubbleToolbar === undefined ? DEFAULT_BUBBLE_TOOLBAR : parseToolbar(options.bubbleToolbar);
+    const bubbleItems = options.bubbleToolbar === undefined ? (this.ai ? ['ai', '|', ...DEFAULT_BUBBLE_TOOLBAR] : DEFAULT_BUBBLE_TOOLBAR) : parseToolbar(options.bubbleToolbar);
     this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t, this.customItems) : null;
     this.blockbar = new BlockToolbar(this, this.view, this.t);
     this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
@@ -473,7 +517,8 @@ export class WDSEditor {
     if (this.sourceMode) this.sourceArea.value = formatHtml(html);
     const doc = parseHtml(html);
     const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content);
-    this.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)));
+    // Loading content is not typing: it may be over maxLength, and the user then shortens it
+    this.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)).setMeta(limitKey, 'skip'));
   }
 
   /** The content as Markdown (GitHub flavor). Underline, colors, captions and videos are kept as inline HTML. */
@@ -501,9 +546,48 @@ export class WDSEditor {
   }
 
   getText(): string {
-    const doc = this.view.state.doc;
-    // Line breaks and images count as a line break; shortcodes count with their text
-    return doc.textBetween(0, doc.content.size, '\n\n', (leaf) => (leaf.type.spec.leafText ? leaf.type.spec.leafText(leaf) : '\n'));
+    // Line breaks and images count as a line break; shortcodes and mentions count with their text
+    return docText(this.view.state.doc);
+  }
+
+  /** Every @mention / #tag in the content, in order: [{ trigger, id, label, href }]. */
+  getMentions(): Array<{ trigger: string; id: string; label: string; href: string | null }> {
+    if (this.sourceMode) this.applySource();
+    return collectMentions(this.view.state.doc);
+  }
+
+  /**
+   * Inserts a mention chip at the cursor: insertMention({ id: '42', label: 'Ayşe' }) or with another trigger ('#').
+   * The link comes from item.url or the matching source's url template.
+   */
+  insertMention(item: MentionItem, trigger = '@'): void {
+    if (this.readOnly || this.sourceMode || !item?.label) return;
+    const source = this.mentions.find((s) => s.trigger === trigger);
+    const { from, to } = this.view.state.selection;
+    this.insertMentionAt({ from, to }, source ?? normalizeMentions({ trigger, source: [] })[0], item);
+  }
+
+  private insertMentionAt(range: { from: number; to: number }, source: NormalizedMentionSource | undefined, item: MentionItem): void {
+    if (!source) return;
+    const node = schema.nodes.mention.create({
+      trigger: source.trigger,
+      id: String(item.id ?? item.label).slice(0, 200),
+      label: String(item.label).slice(0, 200),
+      href: mentionUrl(source.url, item),
+      className: source.className
+    });
+    const { state } = this.view;
+    const after = state.doc.textBetween(range.to, Math.min(range.to + 1, state.doc.content.size), '\n', '\n');
+    const tr = state.tr.replaceWith(range.from, range.to, node);
+    // A space after the chip, unless one is already there
+    if (after !== ' ') tr.insertText(' ', range.from + 1);
+    tr.setSelection(TextSelection.create(tr.doc, range.from + 2));
+    this.dispatch(tr.scrollIntoView());
+  }
+
+  /** Word and character count, as shown in the status bar and used by maxLength / maxWords. */
+  getStats(): TextStats {
+    return textStats(this.getText());
   }
 
   isEmpty(): boolean {
@@ -1037,6 +1121,86 @@ export class WDSEditor {
     });
   }
 
+  // ---------- AI assistant ----------
+
+  hasAi(): boolean {
+    return !!this.ai;
+  }
+
+  /** Opens the AI action menu under a toolbar button (or another element). */
+  openAiMenu(anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode || !this.ai) return;
+    const entries: MenuEntry[] = this.ai.actions.map((action) =>
+      action === '|' ? '|' : typeof action === 'string' ? { label: this.aiLabel(action), run: () => this.runAi(action) } : { label: action.label, run: () => this.runAi('custom', action) }
+    );
+    showMenu(anchor, this.root, entries, this.t.ai);
+  }
+
+  /**
+   * Runs an AI action on the selection (or the paragraph with the cursor) and opens the panel with the answer.
+   * "continue" writes on from the cursor; "custom" asks for an instruction (or uses custom.prompt).
+   */
+  runAi(action: AiActionId, custom?: AiCustomAction): void {
+    const ai = this.ai;
+    if (!ai || this.readOnly || this.sourceMode) return;
+    const state = this.view.state;
+    const { selection, doc } = state;
+    let range: { from: number; to: number };
+    let text: string;
+    let mode: 'replace' | 'insert' = 'replace';
+    if (action === 'continue') {
+      range = { from: selection.to, to: selection.to };
+      text = rangeMarkdown(doc, 0, selection.to).slice(-ai.maxLength);
+      mode = 'insert';
+    } else {
+      range = selection.empty ? { from: selection.$from.start(), to: selection.$from.end() } : { from: selection.from, to: selection.to };
+      if (selection.empty && !selection.$from.parent.isTextblock) range = { from: selection.from, to: selection.from };
+      text = range.from < range.to ? rangeMarkdown(doc, range.from, range.to) : '';
+      if (!text.trim()) {
+        if (action !== 'custom') return this.showNotice(this.t.aiNoText);
+        // An instruction in an empty paragraph writes new content there
+        range = { from: selection.from, to: selection.from };
+        mode = 'insert';
+      }
+      if (text.length > ai.maxLength) return this.showNotice(format(this.t.aiTooLong, { max: String(ai.maxLength) }));
+    }
+    const before = doc;
+    openAiPanel(this.root, {
+      t: this.t,
+      ai,
+      title: custom?.label ?? this.aiLabel(action),
+      action,
+      prompt: custom?.prompt,
+      text,
+      locale: this.root.lang || 'en',
+      mode,
+      preview: (markdown) => markdownToCleanHtml(markdown),
+      onApply: (markdown, where) => {
+        if (this.destroyed || this.readOnly) return;
+        // The panel is modal, but a script may have changed the content meanwhile: then the answer goes at the cursor
+        const current = this.view.state;
+        if (current.doc === before) {
+          const at = where === 'below' ? range.to : range.from;
+          this.dispatch(current.tr.setSelection(TextSelection.create(current.doc, at, where === 'below' ? at : range.to)));
+        }
+        if (where === 'below') this.insertBlocks(markdownToHtml(markdown));
+        else this.insertMarkdown(markdown);
+        this.view.focus();
+      },
+      onClose: () => !this.destroyed && this.view.focus()
+    });
+  }
+
+  private aiLabel(action: AiActionId): string {
+    const t = this.t;
+    const labels: Record<AiActionId, string> = {
+      improve: t.aiImprove, fix: t.aiFix, shorten: t.aiShorten, lengthen: t.aiLengthen, simplify: t.aiSimplify,
+      professional: t.aiProfessional, friendly: t.aiFriendly, summarize: t.aiSummarize, translate: t.aiTranslate,
+      continue: t.aiContinue, custom: t.aiCustom
+    };
+    return labels[action];
+  }
+
   // ---------- snippet library ----------
 
   hasSnippets(): boolean {
@@ -1302,7 +1466,7 @@ export class WDSEditor {
     const html = this.sourceArea.value;
     const doc = parseHtml(html);
     if (doc.eq(this.view.state.doc)) return;
-    const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content);
+    const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content).setMeta(limitKey, 'skip');
     const state = this.view.state.apply(tr);
     this.view.updateState(state);
     this.lastHtml = serializeHtml(state.doc);
@@ -1323,10 +1487,16 @@ export class WDSEditor {
     this.bubble?.update();
     this.blockbar?.update();
     if (this.counter) {
-      const text = this.getText();
-      const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
-      const chars = text.replace(/\n/g, '').length;
-      this.counter.textContent = `${words} ${this.t.words} · ${chars} ${this.t.characters}`;
+      const { words, characters } = this.getStats();
+      const max = this.limits;
+      const part = (n: number, limit: number | undefined, label: string) => (limit ? `${n} / ${limit} ${label}` : `${n} ${label}`);
+      this.counter.textContent = `${part(words, max?.maxWords, this.t.words)} · ${part(characters, max?.maxLength, this.t.characters)}`;
+      if (max) {
+        // Share of the tighter limit: the counter turns amber from 90% and red at the limit
+        const used = Math.max(max.maxLength ? characters / max.maxLength : 0, max.maxWords ? words / max.maxWords : 0);
+        this.counter.classList.toggle('is-near', used >= 0.9 && used < 1);
+        this.counter.classList.toggle('is-full', used >= 1);
+      }
     }
   }
 
@@ -1351,6 +1521,8 @@ export class WDSEditor {
       this.hasFileManager() && { id: 'file', label: t.file, icon: icons.file, keywords: 'file download attachment', run: () => this.openFileManager('file') },
       { id: 'video', label: t.video, icon: icons.video, keywords: 'video youtube vimeo', run: () => this.openVideoDialog() },
       this.hasTemplates() && { id: 'template', label: t.template, icon: icons.template, keywords: 'template', run: () => this.openTemplates() },
+      this.hasAi() && { id: 'ai', label: t.aiCustom, icon: icons.ai, keywords: 'ai assistant write generate gpt claude', run: () => this.runAi('custom') },
+      this.hasAi() && { id: 'aiContinue', label: t.aiContinue, icon: icons.ai, keywords: 'ai continue write more', run: () => this.runAi('continue') },
       this.hasSnippets() && { id: 'snippets', label: t.snippets, icon: icons.snippets, keywords: 'snippet block library card pricing callout', run: () => this.openSnippets() }
     ];
     const custom = this.customSlash.map((item, i) => ({
@@ -1361,6 +1533,33 @@ export class WDSEditor {
       run: () => item.run(this)
     }));
     return [...items.filter((item): item is SlashItem => !!item), ...custom];
+  }
+
+  /** A change was refused by maxLength / maxWords. */
+  private onLimit(): void {
+    if (this.destroyed || !this.limits) return;
+    const stats = this.getStats();
+    const { maxLength, maxWords } = this.limits;
+    const byChars = !!maxLength && (!maxWords || maxLength - stats.characters <= maxWords - stats.words);
+    this.showNotice(format(byChars ? this.t.limitCharacters : this.t.limitWords, { max: String(byChars ? maxLength : maxWords) }));
+    this.emit('limit', stats);
+  }
+
+  /** Pastes that would go over a limit are cut to what still fits (as plain text). Returns true when handled. */
+  private pasteOverLimit(state: EditorState, slice: Slice, data: DataTransfer | null): boolean {
+    const limits = this.limits!;
+    const before = textStats(docText(state.doc));
+    const after = textStats(docText(state.tr.replaceSelection(slice).doc));
+    if (!exceeds(limits, before, after)) return false;
+    const { from, to } = state.selection;
+    // What stays around the selection: joined with a space for words (no word merges), without one for characters
+    const head = docText(state.doc, 0, from);
+    const tail = docText(state.doc, to);
+    const kept = { words: textStats(`${head} ${tail}`).words, characters: textStats(head + tail).characters };
+    const text = fitText(data?.getData('text/plain') || sliceText(slice), roomLeft(limits, kept));
+    if (text) this.dispatch(state.tr.replaceSelection(plainTextSlice(text)).scrollIntoView());
+    this.onLimit();
+    return true;
   }
 
   private emit(event: EditorEvent, detail?: unknown): void {
@@ -1381,6 +1580,19 @@ function withCustomButtons(names: string[], custom: string[]): string[] {
   const index = names.indexOf('source');
   if (index < 1) return [...names, '|', ...extra];
   return [...names.slice(0, index), ...extra, '|', ...names.slice(index)];
+}
+
+/** A part of the document as Markdown (for the AI assistant). Partial blocks become a paragraph; odd cuts fall back to text. */
+function rangeMarkdown(doc: import('prosemirror-model').Node, from: number, to: number): string {
+  const content = doc.slice(from, to).content;
+  for (const build of [() => schema.topNodeType.createChecked(null, content), () => schema.topNodeType.createChecked(null, schema.nodes.paragraph.createChecked(null, content))]) {
+    try {
+      return docToMarkdown(build()).trim();
+    } catch {
+      // try the next shape
+    }
+  }
+  return doc.textBetween(from, to, '\n\n', '\n').trim();
 }
 
 /** Plain text -> paragraphs (blank lines) with hard breaks (single new lines). */

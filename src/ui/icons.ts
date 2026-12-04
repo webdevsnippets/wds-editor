@@ -3,6 +3,7 @@ const svg = (body: string): string =>
   `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const icons: Record<string, string> = {
+  ai: svg('<path d="M10 3.5 11.6 8a2 2 0 0 0 1.2 1.2L17.5 11l-4.7 1.7a2 2 0 0 0-1.2 1.2L10 18.5l-1.6-4.6a2 2 0 0 0-1.2-1.2L2.5 11l4.7-1.8A2 2 0 0 0 8.4 8z"/><path d="M18.5 3v4M16.5 5h4M18 16.5v3M16.5 18h3"/>'),
   subscript: svg('<path d="m4 5 8 10M12 5 4 15"/><path d="M20 20h-4c0-1.5.6-2 2-2.8 1.1-.6 2-1.2 2-2.2a1.5 1.5 0 0 0-2.8-.8"/>'),
   superscript: svg('<path d="m4 9 8 10M12 9l-8 10"/><path d="M20 11h-4c0-1.5.6-2 2-2.8 1.1-.6 2-1.2 2-2.2a1.5 1.5 0 0 0-2.8-.8"/>'),
   charmap: svg('<path d="M5 19h4v-2.5A6.5 6.5 0 0 1 5.5 10a6.5 6.5 0 0 1 13 0 6.5 6.5 0 0 1-3.5 6.5V19h4"/>'),

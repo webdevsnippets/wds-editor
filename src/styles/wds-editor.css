@@ -2471,3 +2471,241 @@ select.wds-input {
     transition: none;
   }
 }
+
+/* ---------- character / word limit ---------- */
+
+.wds-counter.is-near {
+  color: #b45309;
+}
+
+.wds-counter.is-full {
+  color: var(--wds-danger);
+  font-weight: 600;
+}
+
+.wds-editor[data-theme="dark"] .wds-counter.is-near {
+  color: #fbbf24;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wds-editor[data-theme="auto"] .wds-counter.is-near {
+    color: #fbbf24;
+  }
+}
+
+/* ---------- mentions and tags ---------- */
+
+.wds-content [data-mention] {
+  display: inline;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--wds-active-bg);
+  color: var(--wds-active-text);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wds-content [data-mention].ProseMirror-selectednode {
+  outline: 2px solid var(--wds-accent);
+  outline-offset: 1px;
+}
+
+.wds-mentions {
+  width: 260px;
+  max-height: 280px;
+}
+
+.wds-mention-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.wds-mention-item[aria-selected="true"] {
+  background: var(--wds-hover);
+}
+
+.wds-mention-avatar,
+.wds-mention-badge {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.wds-mention-avatar {
+  object-fit: cover;
+  background: var(--wds-surface);
+}
+
+.wds-mention-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wds-active-bg);
+  color: var(--wds-active-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wds-mention-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wds-mention-label,
+.wds-mention-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wds-mention-desc {
+  color: var(--wds-muted);
+  font-size: 12px;
+}
+
+.wds-mention-status {
+  padding: 8px 10px;
+  color: var(--wds-muted);
+  font-size: 13px;
+}
+
+/* ---------- AI assistant ---------- */
+
+.wds-dialog.wds-ai {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.wds-dialog-header h2 svg {
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 8px;
+  vertical-align: -3px;
+  color: var(--wds-accent);
+}
+
+.wds-ai-body {
+  gap: 10px;
+}
+
+.wds-ai-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wds-ai-ask .wds-button-primary {
+  align-self: flex-end;
+}
+
+.wds-ai-prompt {
+  min-height: 60px;
+  resize: vertical;
+}
+
+.wds-ai-original {
+  border: 1px solid var(--wds-border);
+  border-radius: 8px;
+  background: var(--wds-surface);
+  font-size: 13px;
+}
+
+.wds-ai-original summary {
+  padding: 7px 12px;
+  color: var(--wds-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wds-ai-original-text {
+  max-height: 140px;
+  overflow: auto;
+  padding: 0 12px 10px;
+  white-space: pre-wrap;
+}
+
+.wds-ai-result.wds-content {
+  flex: none;
+  min-height: 0;
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--wds-border);
+  border-radius: 8px;
+  background: var(--wds-bg);
+}
+
+.wds-ai-result > :first-child {
+  margin-top: 0;
+}
+
+.wds-ai-result > :last-child {
+  margin-bottom: 0;
+}
+
+.wds-ai-status {
+  margin: 0;
+  color: var(--wds-muted);
+  font-size: 13px;
+}
+
+.wds-ai-status:empty {
+  display: none;
+}
+
+.wds-ai.is-busy .wds-ai-status::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 8px;
+  border: 2px solid var(--wds-border);
+  border-top-color: var(--wds-accent);
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: wds-ai-spin 0.8s linear infinite;
+}
+
+.wds-ai-status.is-error {
+  color: var(--wds-danger);
+}
+
+.wds-ai-refine {
+  display: flex;
+  gap: 8px;
+}
+
+.wds-ai-refine[hidden] {
+  display: none;
+}
+
+.wds-ai-refine .wds-input {
+  flex: 1 1 auto;
+}
+
+.wds-ai-note {
+  margin: 0;
+}
+
+.wds-ai .wds-dialog-footer [hidden] {
+  display: none;
+}
+
+@keyframes wds-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wds-ai.is-busy .wds-ai-status::before {
+    animation: none;
+  }
+}

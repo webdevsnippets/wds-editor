@@ -35,6 +35,9 @@ Directory.CreateDirectory(root);
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+// AI assistant: POST /ai, see WdsAi.cs (needs ANTHROPIC_API_KEY)
+app.MapWdsAi("/ai"); // .RequireAuthorization();
+
 var files = app.MapGroup("/files"); // .RequireAuthorization();
 
 files.MapGet("/list", (string? path, string? q, int? page) =>

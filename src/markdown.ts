@@ -1,3 +1,4 @@
+import { mentionHtml } from './mention';
 import { Marked } from 'marked';
 import { DOMSerializer, type Fragment, type Mark, type Node as PMNode } from 'prosemirror-model';
 import { schema } from './schema';
@@ -111,6 +112,7 @@ function inline(content: Fragment, inTable = false): string {
     else if (node.type.name === 'hard_break') text = inTable ? '<br>' : '\\\n';
     else if (node.type.name === 'image') text = inlineImage(node);
     else if (node.type.name === 'shortcode') text = node.attrs.text as string;
+    else if (node.type.name === 'mention') text = mentionHtml(node);
     else text = escapeText(node.textContent);
 
     // Spaces before an opening delimiter go in front of it

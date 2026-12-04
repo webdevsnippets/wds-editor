@@ -144,6 +144,7 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   template: { type: 'button', label: 'template', icon: icons.template, run: (e) => e.openTemplates(), available: (e) => e.hasTemplates() },
   snippets: { type: 'button', label: 'snippets', icon: icons.snippets, run: (e) => e.openSnippets(), available: (e) => e.hasSnippets() },
   shortcode: { type: 'button', label: 'shortcode', icon: icons.shortcode, popup: true, run: (e, b) => e.openShortcodeMenu(b), active: (s) => !!selectedShortcode(s), available: (e) => e.hasShortcodes() },
+  ai: { type: 'button', label: 'ai', icon: icons.ai, popup: true, run: (e, b) => e.openAiMenu(b), available: (e) => e.hasAi() },
   a11y: { type: 'button', label: 'a11yCheck', icon: icons.accessibility, run: (e) => e.openAccessibilityCheck() },
   find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
   table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
@@ -170,7 +171,7 @@ export const DEFAULT_TOOLBAR = [
   'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'textColor', 'highlight', '|',
   'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'snippets', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineHeight', '|',
-  'hr', 'clear', 'pasteText', 'a11y', '|',
+  'hr', 'clear', 'pasteText', 'a11y', 'ai', '|',
   'source', 'fullscreen'
 ];
 
