@@ -1,0 +1,35 @@
+{
+  "name": "wds-editor-angular",
+  "version": "1.0.0",
+  "description": "Angular component for WDS Editor, the free WYSIWYG HTML editor with a built-in file manager. Works with ngModel and reactive forms.",
+  "keywords": [
+    "angular",
+    "wysiwyg",
+    "editor",
+    "rich-text",
+    "html-editor",
+    "file-manager",
+    "wds-editor",
+    "ngmodel",
+    "reactive-forms"
+  ],
+  "homepage": "https://webdevsnippets.com/wds-editor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webdevsnippets/wds-editor.git",
+    "directory": "packages/angular"
+  },
+  "bugs": "https://github.com/webdevsnippets/wds-editor/issues",
+  "license": "MIT",
+  "author": "WebDevSnippets (https://webdevsnippets.com)",
+  "sideEffects": false,
+  "peerDependencies": {
+    "@angular/common": ">=17.0.0",
+    "@angular/core": ">=17.0.0",
+    "@angular/forms": ">=17.0.0",
+    "wds-editor": "^1.3.0"
+  },
+  "dependencies": {
+    "tslib": "^2.6.0"
+  }
+}

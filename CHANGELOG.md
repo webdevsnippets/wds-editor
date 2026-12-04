@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 (2026-12-04)
+
+- The `Template`, `ShortcodeDefinition` and `AutosaveOptions` types are exported from the package.
+- New official framework components (separate packages, version 1.0.0): `wds-editor-react` (React 17+),
+  `wds-editor-vue` (Vue 3.3+) and `wds-editor-angular` (Angular 17+, ngModel and reactive forms).
+
 ## 1.3.0 (2026-12-04)
 
 - Emoji picker: new `emoji` toolbar button with search, eight categories and recently used emoji.

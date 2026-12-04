@@ -38,6 +38,20 @@ import 'wds-editor/style.css';
 const editor = WDSEditor.init({ selector: '#content', language: 'en' });
 ```
 
+## React, Vue and Angular
+
+Official components, each a thin wrapper with two-way binding, `disabled`, `theme` and all options:
+
+| Package | Use |
+| --- | --- |
+| [`wds-editor-react`](packages/react) | `<WdsEditor value={html} onChange={setHtml} />` (React 17+) |
+| [`wds-editor-vue`](packages/vue) | `<WdsEditor v-model="html" />` (Vue 3.3+) |
+| [`wds-editor-angular`](packages/angular/lib) | `<wds-editor [(ngModel)]="html">`, reactive forms (Angular 17+) |
+
+```bash
+npm install wds-editor wds-editor-react   # or wds-editor-vue, wds-editor-angular
+```
+
 ## Options
 
 | Option | Default | Description |
@@ -306,6 +320,9 @@ npm run e2e        # browser tests in the installed Microsoft Edge, desktop + ph
 npm run e2e:all    # also Chromium, Firefox, WebKit (run "npx playwright install" once first)
 npm run build      # dist/: ESM, UMD, IIFE (wds-editor.min.js), CSS, types
 ```
+
+The framework components live in `packages/react`, `packages/vue` and `packages/angular`; each has its own
+`npm install`, `npm test` and `npm run build`. Build the core first, the packages use it from the repository root.
 
 ## License
 

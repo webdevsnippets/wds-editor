@@ -1,7 +1,7 @@
 import './styles/wds-editor.css';
 
 export { WDSEditor } from './editor';
-export type { WDSEditorOptions, FileManagerOptions, FileItem, ImageAttrs, Theme, EditorEvent } from './editor';
+export type { WDSEditorOptions, FileManagerOptions, FileItem, ImageAttrs, Theme, EditorEvent, AutosaveOptions, Template, ShortcodeDefinition } from './editor';
 export { normalizeList, matchesAccept, isImage } from './filemanager/api';
 export { addLanguage, en, tr } from './i18n';
 export type { Messages, MessageKey } from './i18n';
