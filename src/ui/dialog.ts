@@ -20,6 +20,8 @@ export interface DialogOptions {
   closeLabel: string;
   /** Optional secondary action on the left, e.g. "Remove link". */
   extraAction?: { label: string; onClick: () => void };
+  /** Optional neutral action on the left, e.g. "Edit image". The dialog closes before it runs. */
+  secondaryAction?: { label: string; icon?: string; onClick: () => void };
   /** Returns an error message to block submit, or null. */
   validate?: (values: Record<string, string | boolean>) => string | null;
   onSubmit: (values: Record<string, string | boolean>) => void;
@@ -130,6 +132,19 @@ export function openDialog(host: HTMLElement, options: DialogOptions): () => voi
       close();
     });
     footer.append(extra);
+  }
+  if (options.secondaryAction) {
+    const action = options.secondaryAction;
+    const secondary = document.createElement('button');
+    secondary.type = 'button';
+    secondary.className = 'wds-button wds-button-icon';
+    secondary.innerHTML = action.icon ?? '';
+    secondary.append(document.createTextNode(action.label));
+    secondary.addEventListener('click', () => {
+      close();
+      action.onClick();
+    });
+    footer.append(secondary);
   }
   const spacer = document.createElement('span');
   spacer.className = 'wds-spacer';

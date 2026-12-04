@@ -1,6 +1,7 @@
 import { FileApi, FileApiError, formatSize, isImage, matchesAccept, normalizePath, type FileItem, type FolderItem } from './api';
 import { format, type Messages } from '../i18n';
 import { icons } from '../ui/icons';
+import { canEditType } from '../image';
 import type { ImageAlign } from '../schema';
 
 /** Network and bad-response errors in the UI language; server messages as they are. */
@@ -66,6 +67,8 @@ const ALIGNS: Array<[ImageAlign | '', keyof Messages]> = [
  */
 export class FileManager {
   path = '/';
+  /** Opens the image editor for a file and resolves with the uploaded copy (null when cancelled). Set by the editor. */
+  editImage: ((file: FileItem) => Promise<FileItem | null>) | null = null;
   private view: 'grid' | 'list' = 'grid';
   private sort: Sort = 'newest';
 
@@ -259,6 +262,22 @@ export class FileManager {
         textInput = el('input', 'wds-input');
         textInput.value = file.name;
         field(t.fmLinkText, textInput, 'wds-fm-text');
+      }
+
+      if (this.editImage && this.api.canUpload && isImage(file) && canEditType(file.type, file.name)) {
+        const edit = el('button', 'wds-button wds-fm-edit');
+        edit.type = 'button';
+        edit.innerHTML = `${icons.imageEdit}<span>${escapeHtml(t.ieEdit)}</span>`;
+        edit.addEventListener('click', () => {
+          void this.editImage!(file).then((item) => {
+            if (!item || closed) return;
+            files = [item, ...files.filter((f) => f.url !== item.url)];
+            renderItems();
+            select(item);
+            options.onUpload?.(item);
+          });
+        });
+        meta.after(edit);
       }
 
       if (this.api.canDelete) {

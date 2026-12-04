@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0 (2026-12-04)
+
+- Image editor: crop (free or 1:1, 4:3, 3:2, 16:9, 3:4, 9:16), rotate, flip, resize and convert to WebP, JPEG or PNG
+  in the browser. Opens from the file manager ("Edit image", saved as a copy) and from the image dialog (replaces the
+  image). The crop area works with the mouse, touch and the keyboard. Needs `fileManager.uploadUrl`.
+- Upload processing (`images` option): `maxWidth`, `maxHeight`, `format` and `quality` scale down and convert images
+  before upload, also for pasted and dropped images. GIF and SVG stay as they are.
+- Accessibility check: new `a11y` toolbar button and `editor.checkAccessibility()` / `openAccessibilityCheck()`.
+  Finds images without alt text, videos without a title, empty and skipped headings, vague link texts
+  ("click here" in all 11 languages), tables without a header row and low text contrast (WCAG 4.5:1 and 3:1),
+  with quick fixes and "Show".
+- Custom toolbar buttons: `buttons` option and `editor.addButton(name, { label, icon, onClick, isActive, isEnabled })`.
+- Custom "/" menu entries: `slashItems` option and `editor.addSlashItem({ label, icon, keywords, run })`.
+- Custom upload function: `fileManager.upload(file, path, onProgress)` instead of `uploadUrl` (S3, Firebase, signed URLs).
+  Images may use `blob:` URLs of the page for previews.
+- New exported types: `CustomButton`, `CustomSlashItem`, `ImageOptions`, `A11yIssue`.
+- 36 new UI texts in all 11 languages.
+
 ## 1.4.0 (2026-12-04)
 
 - "/" menu: type `/` at the start of a paragraph to insert headings, lists, quotes, code blocks, tables, images, videos

@@ -1,6 +1,6 @@
 import { TextSelection, type EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { createToolbar } from '../toolbar';
+import { createToolbar, type ToolbarItem } from '../toolbar';
 import type { Messages } from '../i18n';
 import type { WDSEditor } from '../editor';
 
@@ -21,9 +21,10 @@ export class BubbleToolbar {
     private readonly editor: WDSEditor,
     private readonly view: EditorView,
     names: string[],
-    t: Messages
+    t: Messages,
+    custom: Record<string, ToolbarItem> = {}
   ) {
-    this.toolbar = createToolbar(editor, names, t);
+    this.toolbar = createToolbar(editor, names, t, custom);
     this.toolbar.element.setAttribute('aria-label', t.bubbleToolbar);
     this.element = document.createElement('div');
     this.element.className = 'wds-bubble';

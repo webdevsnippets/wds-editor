@@ -1,7 +1,7 @@
 import { Schema, type NodeSpec, type MarkSpec, type DOMOutputSpec, type Attrs } from 'prosemirror-model';
 import { addListNodes } from 'prosemirror-schema-list';
 import { tableNodes } from 'prosemirror-tables';
-import { safeUrl } from './sanitize';
+import { safeUrl, safeImageSrc } from './sanitize';
 import { videoNode } from './video';
 import { shortcodeNode } from './shortcode';
 import { textColorFromCss, highlightFromCss, normalizeColor } from './color';
@@ -50,7 +50,7 @@ const imageAttrSpec = {
 };
 
 function readImageAttrs(img: HTMLImageElement, alignFrom: HTMLElement): Attrs | false {
-  const src = safeUrl(img.getAttribute('src'));
+  const src = safeImageSrc(img.getAttribute('src'));
   if (!src) return false; // data:, javascript: and empty sources are dropped
   return {
     src,

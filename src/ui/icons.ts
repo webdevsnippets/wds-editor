@@ -45,5 +45,13 @@ export const icons: Record<string, string> = {
   // The bar (class wds-swatch-bar) shows the current color through --wds-swatch
   textColor: svg('<path d="m6 16 6-12 6 12"/><path d="M8.5 11h7"/><rect class="wds-swatch-bar" x="3" y="19" width="18" height="3" rx="1" stroke="none"/>'),
   highlight: svg('<path d="m14 4 5 5-7 7H7v-5z"/><path d="M7 16l-2 2"/><rect class="wds-swatch-bar" x="3" y="19" width="18" height="3" rx="1" stroke="none"/>'),
-  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>')
+  globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>'),
+  rotateLeft: svg('<path d="M4 4v5h5"/><path d="M4.5 9A8 8 0 1 1 6 17"/>'),
+  rotateRight: svg('<path d="M20 4v5h-5"/><path d="M19.5 9A8 8 0 1 0 18 17"/>'),
+  flipH: svg('<path d="M12 3v18"/><path d="M8 7 3 17h5z"/><path d="M16 7l5 10h-5z"/>'),
+  flipV: svg('<path d="M3 12h18"/><path d="M7 8 17 3v5z"/><path d="M7 16l10 5v-5z"/>'),
+  crop: svg('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
+  imageEdit: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.5-3.5L9 20"/><path d="m14 4 2 2"/>'),
+  accessibility: svg('<circle cx="12" cy="4.5" r="1.5"/><path d="M5 8.5c2.3.7 4.6 1 7 1s4.7-.3 7-1"/><path d="M12 9.5v5"/><path d="m9 21 3-6.5 3 6.5"/>'),
+  check: svg('<path d="m5 12 5 5 9-10"/>')
 };

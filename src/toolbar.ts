@@ -14,6 +14,8 @@ import type { WDSEditor } from './editor';
 export interface ToolbarButton {
   type: 'button';
   label: MessageKey;
+  /** Label text of custom buttons (instead of a message key). */
+  text?: string;
   icon: string;
   run: (editor: WDSEditor, button: HTMLButtonElement) => void;
   /** Opens a menu or picker (sets aria-haspopup). */
@@ -34,6 +36,35 @@ export interface ToolbarSelect {
 }
 
 export type ToolbarItem = ToolbarButton | ToolbarSelect;
+
+/** A button added with the buttons option or editor.addButton(). */
+export interface CustomButton {
+  /** Tooltip and accessible name. */
+  label: string;
+  /** SVG or short text shown on the button (inserted as HTML). Default: the label as text. */
+  icon?: string;
+  onClick: (editor: WDSEditor, button: HTMLButtonElement) => void;
+  /** Shows the button as pressed. Called after every change. */
+  isActive?: (editor: WDSEditor) => boolean;
+  /** Disables the button when it returns false. Called after every change. */
+  isEnabled?: (editor: WDSEditor) => boolean;
+}
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Turns a custom button definition into a toolbar item. */
+export function customToolbarItem(def: CustomButton): ToolbarButton {
+  if (!def || typeof def.onClick !== 'function' || !def.label) throw new Error('[WDS Editor] A custom button needs a label and an onClick function.');
+  return {
+    type: 'button',
+    label: 'undo',
+    text: def.label,
+    icon: def.icon ?? `<span class="wds-tool-text">${escapeHtml(def.label)}</span>`,
+    run: (editor, button) => def.onClick(editor, button),
+    active: def.isActive ? (_s, e) => !!def.isActive!(e) : undefined,
+    enabled: def.isEnabled ? (_s, e) => !!def.isEnabled!(e) : undefined
+  };
+}
 
 const cmd = (command: Parameters<WDSEditor['exec']>[0]) => (editor: WDSEditor) => editor.exec(command);
 
@@ -69,6 +100,7 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   emoji: { type: 'button', label: 'emoji', icon: icons.emoji, popup: true, run: (e, b) => e.openEmojiPicker(b) },
   template: { type: 'button', label: 'template', icon: icons.template, run: (e) => e.openTemplates(), available: (e) => e.hasTemplates() },
   shortcode: { type: 'button', label: 'shortcode', icon: icons.shortcode, popup: true, run: (e, b) => e.openShortcodeMenu(b), active: (s) => !!selectedShortcode(s), available: (e) => e.hasShortcodes() },
+  a11y: { type: 'button', label: 'a11yCheck', icon: icons.accessibility, run: (e) => e.openAccessibilityCheck() },
   find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
   table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
   blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
@@ -93,7 +125,7 @@ export const DEFAULT_TOOLBAR = [
   'bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'highlight', '|',
   'link', 'image', 'file', 'video', 'emoji', 'table', 'template', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '|',
-  'hr', 'clear', 'pasteText', '|',
+  'hr', 'clear', 'pasteText', 'a11y', '|',
   'source', 'fullscreen'
 ];
 
@@ -110,7 +142,12 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navi
 const shortcutText = (s: string) => s.replace('Mod', isMac ? '⌘' : 'Ctrl');
 
 /** Builds the toolbar element and returns an update function called on every state change. */
-export function createToolbar(editor: WDSEditor, names: string[], t: Messages): { element: HTMLElement; update: (state: EditorState) => void } {
+export function createToolbar(
+  editor: WDSEditor,
+  names: string[],
+  t: Messages,
+  custom: Record<string, ToolbarItem> = {}
+): { element: HTMLElement; update: (state: EditorState) => void } {
   const element = document.createElement('div');
   element.className = 'wds-toolbar';
   element.setAttribute('role', 'toolbar');
@@ -130,7 +167,7 @@ export function createToolbar(editor: WDSEditor, names: string[], t: Messages): 
       }
       continue;
     }
-    const item = toolbarItems[name];
+    const item = custom[name] ?? toolbarItems[name];
     if (!item) {
       console.warn(`[WDS Editor] Unknown toolbar item "${name}".`);
       continue;
@@ -169,7 +206,7 @@ export function createToolbar(editor: WDSEditor, names: string[], t: Messages): 
     button.type = 'button';
     button.className = 'wds-button-tool';
     button.innerHTML = item.icon;
-    const label = t[item.label];
+    const label = item.text ?? t[item.label];
     button.setAttribute('aria-label', label);
     button.title = item.shortcut ? `${label} (${shortcutText(item.shortcut)})` : label;
     button.dataset.item = name;

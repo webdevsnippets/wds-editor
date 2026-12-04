@@ -1,6 +1,6 @@
 {
   "name": "wds-editor",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Free, open source WYSIWYG HTML editor with a built-in file manager that works from a simple JSON list.",
   "keywords": [
     "wysiwyg",
@@ -18,6 +18,10 @@
     "video-embed",
     "autosave",
     "find-replace",
+    "image-editor",
+    "image-crop",
+    "accessibility",
+    "a11y",
     "emoji",
     "templates",
     "shortcodes",

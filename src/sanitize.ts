@@ -18,6 +18,15 @@ export function safeUrl(value: string | null | undefined): string | null {
   return url;
 }
 
+/**
+ * Image sources: safe URLs plus blob: URLs of this page (previews from a custom upload function).
+ * A blob: URL only works in the browser that created it, so it can never point a reader at foreign content.
+ */
+export function safeImageSrc(value: string | null | undefined): string | null {
+  const url = value?.trim() ?? '';
+  return /^blob:https?:\/\/[^\s"'<>]+$/i.test(url) ? url : safeUrl(url);
+}
+
 /** Makes a user-typed link usable: "example.com" -> "https://example.com", "a@b.com" -> "mailto:a@b.com". */
 export function normalizeLinkInput(value: string): string | null {
   const url = value.trim();

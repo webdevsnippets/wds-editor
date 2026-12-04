@@ -5,7 +5,7 @@ import { Fragment, Slice } from 'prosemirror-model';
 import { schema, type ImageAlign } from './schema';
 import { parseHtml, serializeHtml, isEmptyDoc, formatHtml } from './html';
 import { markdownShortcuts, editorKeymap, baseKeys, placeholder, uploadPlaceholders, uploadKey, findUploadPlaceholder } from './plugins';
-import { createToolbar, DEFAULT_TOOLBAR } from './toolbar';
+import { createToolbar, customToolbarItem, DEFAULT_TOOLBAR, type CustomButton, type ToolbarItem } from './toolbar';
 import { DEFAULT_TEXT_COLORS, DEFAULT_HIGHLIGHT_COLORS, normalizeColor, type Swatch } from './color';
 import { markColor, setMarkColor, linkRange, selectedImage, selectedVideo, selectedShortcode, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
 import {
@@ -21,7 +21,7 @@ import { EMOJI_CATEGORIES, emojiData, searchEmoji } from './emoji-data';
 import { openTemplateDialog, type Template } from './ui/templates';
 import { normalizeShortcodes, shortcodePlugin, convertDocument, ShortcodeView, type ShortcodeDefinition } from './shortcode';
 import { resolveMessages, resolveLanguage, isRtl, addLanguage, format, type Messages } from './i18n';
-import { cleanPastedHtml, normalizeLinkInput, safeUrl } from './sanitize';
+import { cleanPastedHtml, normalizeLinkInput, safeUrl, safeImageSrc } from './sanitize';
 import { openDialog } from './ui/dialog';
 import { FileApi, isImage, type FileItem, type FileManagerOptions } from './filemanager/api';
 import { FileManager } from './filemanager/ui';
@@ -35,8 +35,23 @@ import { slashPlugin, type SlashItem } from './ui/slash';
 import { BubbleToolbar, DEFAULT_BUBBLE_TOOLBAR } from './ui/bubble';
 import { setBlock, toggleList, toggleBlockquote, insertHorizontalRule } from './commands';
 import { icons } from './ui/icons';
+import { normalizeImageOptions, prepareUpload, canEditType, type ImageOptions, type NormalizedImageOptions } from './image';
+import { openImageEditor } from './ui/imageeditor';
+import { checkAccessibility, type A11yIssue } from './a11y';
+import { openA11yPanel } from './ui/a11ypanel';
+import { toggleHeaderRow as toggleHeaderRowCommand } from 'prosemirror-tables';
 
-export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage };
+export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue };
+
+/** An entry of the "/" menu added with the slashItems option or editor.addSlashItem(). */
+export interface CustomSlashItem {
+  label: string;
+  /** SVG or a short text badge. Default: the first letter of the label. */
+  icon?: string;
+  /** Extra search words. */
+  keywords?: string;
+  run: (editor: WDSEditor) => void;
+}
 
 export type Theme = 'light' | 'dark' | 'auto';
 
@@ -103,6 +118,18 @@ export interface WDSEditorOptions {
   slashMenu?: boolean;
   /** Small toolbar above selected text: item names like the toolbar option, or false. */
   bubbleToolbar?: string | string[] | false;
+  /**
+   * Your own toolbar buttons: { name: { label, icon?, onClick(editor), isActive?, isEnabled? } }.
+   * With the default toolbar they are added before "source"; otherwise list their names in the toolbar option.
+   */
+  buttons?: Record<string, CustomButton>;
+  /** Your own entries for the "/" menu: [{ label, icon?, keywords?, run(editor) }]. */
+  slashItems?: CustomSlashItem[];
+  /**
+   * Image editing and upload processing: { edit, maxWidth, maxHeight, format, quality }.
+   * The image editor (crop, rotate, flip, resize, WebP) needs fileManager.uploadUrl.
+   */
+  images?: ImageOptions;
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
@@ -165,7 +192,11 @@ export class WDSEditor {
   private readonly contentWrap: HTMLElement;
   private readonly sourceArea: HTMLTextAreaElement;
   private readonly counter: HTMLElement | null;
-  private readonly toolbar: { element: HTMLElement; update: (state: EditorState) => void };
+  private toolbar: { element: HTMLElement; update: (state: EditorState) => void };
+  private toolbarNames: string[];
+  private readonly customItems: Record<string, ToolbarItem> = {};
+  private readonly customSlash: CustomSlashItem[] = [];
+  private readonly imageOptions: NormalizedImageOptions;
   private readonly listeners = new Map<EditorEvent, Set<Listener>>();
   private readonly originalContent: string;
   private readonly fileManager: FileManager | null;
@@ -214,6 +245,14 @@ export class WDSEditor {
     }
     // Dialogs are appended to the root so they inherit the theme variables
     this.fileManager = options.fileManager?.listUrl ? new FileManager(this.root, new FileApi(options.fileManager), this.t) : null;
+    this.imageOptions = normalizeImageOptions(options.images);
+    if (this.fileManager) {
+      const images = this.imageOptions;
+      if (images.maxWidth || images.maxHeight || images.format !== 'keep') this.fileManager.api.prepare = (file) => prepareUpload(file, images);
+      if (images.edit) this.fileManager.editImage = (file) => this.editImageFile(file.url, file.name, this.t.ieSaveCopy);
+    }
+    for (const [name, def] of Object.entries(options.buttons ?? {})) this.customItems[name] = customToolbarItem(def);
+    this.customSlash.push(...(options.slashItems ?? []));
 
     this.contentWrap = document.createElement('div');
     this.contentWrap.className = 'wds-content-wrap';
@@ -333,12 +372,14 @@ export class WDSEditor {
     });
     this.contentWrap.append(this.sourceArea);
 
-    this.toolbar = createToolbar(this, parseToolbar(options.toolbar), this.t);
+    this.toolbarNames = parseToolbar(options.toolbar);
+    if (options.toolbar === undefined || options.toolbar === 'default') this.toolbarNames = withCustomButtons(this.toolbarNames, Object.keys(this.customItems));
+    this.toolbar = createToolbar(this, this.toolbarNames, this.t, this.customItems);
     if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
       this.root.append(this.toolbar.element);
     }
     const bubbleItems = options.bubbleToolbar === undefined ? DEFAULT_BUBBLE_TOOLBAR : parseToolbar(options.bubbleToolbar);
-    this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t) : null;
+    this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t, this.customItems) : null;
     this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
     this.root.append(this.findPanel.element, this.contentWrap);
     this.autosave = options.autosave
@@ -635,7 +676,7 @@ export class WDSEditor {
 
   /** Inserts an image at the cursor (replacing the selection). caption: true wraps it in <figure>. Unsafe sources are ignored. */
   insertImage(attrs: ImageAttrs & { caption?: boolean }): boolean {
-    const src = safeUrl(attrs.src);
+    const src = safeImageSrc(attrs.src);
     if (!src || this.readOnly || this.sourceMode) return false;
     const node = schema.nodes.image.create({
       src,
@@ -707,11 +748,13 @@ export class WDSEditor {
         },
         { name: 'caption', label: t.caption, type: 'checkbox', value: !!current?.figure }
       ],
-      validate: (values) => (safeUrl(String(values.src)) && !/^(mailto|tel):/i.test(String(values.src).trim()) ? null : t.imageInvalid),
+      secondaryAction:
+        current && this.canEditImage(String(attrs.src ?? '')) ? { label: t.ieEdit, icon: icons.imageEdit, onClick: () => this.openImageEditor() } : undefined,
+      validate: (values) => (safeImageSrc(String(values.src)) && !/^(mailto|tel):/i.test(String(values.src).trim()) ? null : t.imageInvalid),
       onSubmit: (values) => {
         const width = parseInt(String(values.width), 10);
         const next: ImageAttrs = {
-          src: safeUrl(String(values.src))!,
+          src: safeImageSrc(String(values.src))!,
           alt: String(values.alt).trim(),
           width: width > 0 ? width : null,
           align: (String(values.align) || null) as ImageAlign | null
@@ -732,6 +775,135 @@ export class WDSEditor {
       },
       onClose: () => this.view.focus()
     });
+  }
+
+  // ---------- image editor ----------
+
+  /** True when the selected (or given) image can be opened in the image editor: images.edit and an uploadUrl. */
+  private canEditImage(src: string): boolean {
+    const name = src.split(/[?#]/)[0];
+    return !!this.fileManager?.api.canUpload && this.imageOptions.edit && !this.readOnly && canEditType('', name);
+  }
+
+  /**
+   * Opens the image editor for the selected image (crop, rotate, flip, resize, format). The edited copy is uploaded
+   * next to the others and replaces the image; the original file stays on the server.
+   */
+  openImageEditor(): void {
+    if (this.readOnly || this.sourceMode) return;
+    const current = selectedImage(this.view.state);
+    const src = String(current?.attrs.src ?? '');
+    if (!current || !this.canEditImage(src)) return;
+    const name = decodeURIComponent(src.split(/[?#]/)[0].split('/').pop() || 'image.png');
+    void this.editImageFile(src, name, this.t.save).then((item) => {
+      if (!item || this.destroyed) return;
+      const node = this.view.state.doc.nodeAt(current.pos);
+      if (!node || node.attrs.src !== src) return; // the image was changed or removed meanwhile
+      const oldWidth = node.attrs.width as number | null;
+      const width = oldWidth && item.width ? Math.min(oldWidth, item.width) : oldWidth;
+      const tr = this.view.state.tr.setNodeMarkup(current.pos, undefined, { ...node.attrs, src: item.url, width, height: null });
+      this.dispatch(tr.setSelection(NodeSelection.create(tr.doc, current.pos)).scrollIntoView());
+      this.emit('upload', item);
+    });
+  }
+
+  /** Opens the image editor and uploads the result to the current folder. Resolves with the new file, or null. */
+  private editImageFile(source: Blob | string, name: string, saveLabel: string): Promise<FileItem | null> {
+    const api = this.fileManager?.api;
+    if (!api?.canUpload) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let result: FileItem | null = null;
+      openImageEditor(this.root, {
+        source,
+        name,
+        t: this.t,
+        options: this.imageOptions,
+        saveLabel,
+        onSave: async (file) => {
+          result = await api.uploadAsIs(file, this.fileManager!.path);
+          // The editor knows the size even when the server does not report it
+          const img = await new Promise<{ width: number; height: number } | null>((done) => {
+            const probe = new Image();
+            const url = URL.createObjectURL(file);
+            probe.onload = () => (URL.revokeObjectURL(url), done({ width: probe.naturalWidth, height: probe.naturalHeight }));
+            probe.onerror = () => (URL.revokeObjectURL(url), done(null));
+            probe.src = url;
+          });
+          if (img && !result.width) result = { ...result, ...img };
+        },
+        onClose: () => {
+          resolve(result);
+          if (!this.destroyed) this.view.focus();
+        }
+      });
+    });
+  }
+
+  // ---------- accessibility ----------
+
+  /** Checks the content for accessibility problems (alt text, headings, link text, contrast, tables, video titles). */
+  checkAccessibility(): A11yIssue[] {
+    if (this.sourceMode) this.applySource();
+    return checkAccessibility(this.view.state.doc);
+  }
+
+  /** Opens the accessibility check with quick fixes. */
+  openAccessibilityCheck(): void {
+    if (this.sourceMode) this.toggleSource();
+    openA11yPanel(this.root, {
+      t: this.t,
+      check: () => this.checkAccessibility(),
+      onShow: (issue) => {
+        const { doc } = this.view.state;
+        const node = doc.nodeAt(issue.pos);
+        const tr = this.view.state.tr;
+        if (node && (node.type === schema.nodes.image || node.type === schema.nodes.figure || node.type === schema.nodes.video || node.type === schema.nodes.table)) {
+          tr.setSelection(node.type === schema.nodes.table ? TextSelection.near(doc.resolve(issue.pos + 1)) : NodeSelection.create(doc, issue.pos));
+        } else {
+          tr.setSelection(TextSelection.create(doc, Math.min(issue.pos + (node?.isTextblock ? 1 : 0), doc.content.size), Math.min(issue.to - (node?.isTextblock ? 1 : 0), doc.content.size)));
+        }
+        this.dispatch(tr.scrollIntoView());
+        this.view.focus();
+      },
+      onFix: (issue, value) => this.fixAccessibility(issue, value)
+    });
+  }
+
+  private fixAccessibility(issue: A11yIssue, value?: string): void {
+    if (this.readOnly) return;
+    const state = this.view.state;
+    const node = state.doc.nodeAt(issue.pos);
+    if (!node) return;
+    if (issue.rule === 'image-alt' && value) this.dispatch(state.tr.setNodeMarkup(issue.pos, undefined, { ...node.attrs, alt: value }));
+    else if (issue.rule === 'video-title' && value) this.dispatch(state.tr.setNodeMarkup(issue.pos, undefined, { ...node.attrs, title: value }));
+    else if (issue.rule === 'heading-order' && node.type === schema.nodes.heading) {
+      this.dispatch(state.tr.setNodeMarkup(issue.pos, undefined, { ...node.attrs, level: Number(issue.data?.expected) || 2 }));
+    } else if (issue.rule === 'table-header' && node.type === schema.nodes.table) {
+      this.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(issue.pos + 3))));
+      toggleHeaderRowCommand(this.view.state, (tr) => this.dispatch(tr));
+    }
+  }
+
+  // ---------- custom buttons ----------
+
+  /** Adds a button to the toolbar (at the end, before "source" with the default toolbar). */
+  addButton(name: string, button: CustomButton): void {
+    this.customItems[name] = customToolbarItem(button);
+    if (!this.toolbarNames.includes(name)) {
+      const index = this.toolbarNames.indexOf('source');
+      if (index > 0 && this.toolbarNames[index - 1] === '|') this.toolbarNames.splice(index - 1, 0, '|', name);
+      else this.toolbarNames.push(name);
+    }
+    const next = createToolbar(this, this.toolbarNames, this.t, this.customItems);
+    if (this.toolbar.element.isConnected) this.toolbar.element.replaceWith(next.element);
+    else if (this.options.toolbar !== false) this.root.prepend(next.element);
+    this.toolbar = next;
+    this.refresh();
+  }
+
+  /** Adds an entry to the "/" menu. */
+  addSlashItem(item: CustomSlashItem): void {
+    this.customSlash.push(item);
   }
 
   // ---------- tables ----------
@@ -1080,7 +1252,14 @@ export class WDSEditor {
       { id: 'video', label: t.video, icon: icons.video, keywords: 'video youtube vimeo', run: () => this.openVideoDialog() },
       this.hasTemplates() && { id: 'template', label: t.template, icon: icons.template, keywords: 'template', run: () => this.openTemplates() }
     ];
-    return items.filter((item): item is SlashItem => !!item);
+    const custom = this.customSlash.map((item, i) => ({
+      id: `custom-${i}`,
+      label: item.label,
+      icon: item.icon ?? badge(escapeText(item.label.trim().charAt(0).toUpperCase() || '•')),
+      keywords: item.keywords,
+      run: () => item.run(this)
+    }));
+    return [...items.filter((item): item is SlashItem => !!item), ...custom];
   }
 
   private emit(event: EditorEvent, detail?: unknown): void {
@@ -1092,6 +1271,15 @@ export class WDSEditor {
       }
     });
   }
+}
+
+/** Default toolbar with the custom buttons as their own group before "source". */
+function withCustomButtons(names: string[], custom: string[]): string[] {
+  const extra = custom.filter((name) => !names.includes(name));
+  if (!extra.length) return names;
+  const index = names.indexOf('source');
+  if (index < 1) return [...names, '|', ...extra];
+  return [...names.slice(0, index), ...extra, '|', ...names.slice(index)];
 }
 
 /** Plain text -> paragraphs (blank lines) with hard breaks (single new lines). */

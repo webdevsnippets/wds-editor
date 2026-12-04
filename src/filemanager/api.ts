@@ -6,7 +6,7 @@
  *   Errors: any 4xx/5xx, optionally with { error: "message" }.
  * Only files[].url and files[].name are required; everything else is optional.
  */
-import { safeUrl } from '../sanitize';
+import { safeUrl, safeImageSrc } from '../sanitize';
 
 export interface FileItem {
   url: string;
@@ -38,6 +38,11 @@ export interface FileManagerOptions {
   listUrl: string;
   /** Optional multipart POST endpoint for uploads. */
   uploadUrl?: string;
+  /**
+   * Your own upload code instead of uploadUrl (S3, Firebase, a fetch with extra fields...).
+   * Resolve with the uploaded file ({ url, name, size?, width?, height?, type? }); reject to show an error.
+   */
+  upload?: (file: File, path: string, onProgress: (fraction: number) => void) => Promise<Partial<FileItem> & { url: string; name?: string }>;
   /** Optional JSON POST endpoint for deleting a file. */
   deleteUrl?: string;
   /** Extra request headers, e.g. a CSRF token. */
@@ -51,10 +56,11 @@ export interface FileManagerOptions {
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
 
-export function normalizeFile(raw: unknown): FileItem | null {
+export function normalizeFile(raw: unknown, allowBlob = false): FileItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
-  const url = safeUrl(str(o.url));
+  // blob: URLs only come from the page's own upload function (previews, demos); they never come from a server list
+  const url = allowBlob ? safeImageSrc(str(o.url)) : safeUrl(str(o.url));
   const name = str(o.name);
   if (!url || !name) return null;
   const file: FileItem = { url, name };
@@ -72,7 +78,7 @@ export function normalizeFile(raw: unknown): FileItem | null {
 /** Accepts the full object form or a plain array and drops entries that break the contract. */
 export function normalizeList(data: unknown, requestedPath = '/'): FileListResult {
   const o = (Array.isArray(data) ? { files: data } : data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-  const files = (Array.isArray(o.files) ? o.files : []).map(normalizeFile).filter((f): f is FileItem => !!f);
+  const files = (Array.isArray(o.files) ? o.files : []).map((f) => normalizeFile(f)).filter((f): f is FileItem => !!f);
   const folders = (Array.isArray(o.folders) ? o.folders : [])
     .map((f) => (f && typeof f === 'object' ? (f as Record<string, unknown>) : {}))
     .filter((f) => str(f.name) && str(f.path))
@@ -165,10 +171,13 @@ function withQuery(url: string, params: Record<string, string>): string {
 }
 
 export class FileApi {
+  /** Runs before every upload, e.g. to scale down or convert images (images option). */
+  prepare: ((file: File) => Promise<File>) | null = null;
+
   constructor(private readonly options: FileManagerOptions) {}
 
   get canUpload(): boolean {
-    return !!this.options.uploadUrl;
+    return !!this.options.uploadUrl || typeof this.options.upload === 'function';
   }
 
   get canDelete(): boolean {
@@ -204,7 +213,27 @@ export class FileApi {
 
   /** Multipart upload with progress (XMLHttpRequest, because fetch has no upload progress). */
   upload(file: File, path: string, onProgress?: (fraction: number) => void): Promise<FileItem> {
-    const { uploadUrl, headers = {}, withCredentials } = this.options;
+    if (!this.prepare) return this.uploadAsIs(file, path, onProgress);
+    return this.prepare(file)
+      .catch(() => file)
+      .then((prepared) => this.uploadAsIs(prepared, path, onProgress));
+  }
+
+  /** Upload without the prepare step (files that were already edited). */
+  uploadAsIs(file: File, path: string, onProgress?: (fraction: number) => void): Promise<FileItem> {
+    const { uploadUrl, upload, headers = {}, withCredentials } = this.options;
+    if (typeof upload === 'function') {
+      return Promise.resolve()
+        .then(() => upload(file, path, (fraction) => onProgress?.(fraction)))
+        .catch((error: unknown) => {
+          throw new FileApiError(error instanceof Error ? error.message : String(error || 'Upload failed'));
+        })
+        .then((raw) => {
+          const item = normalizeFile({ name: file.name, size: file.size, type: file.type, ...raw }, true);
+          if (!item) throw new FileApiError('Invalid upload response', 'response');
+          return item;
+        });
+    }
     if (!uploadUrl) return Promise.reject(new FileApiError('Upload is not configured'));
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
