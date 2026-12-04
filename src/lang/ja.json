@@ -280,5 +280,22 @@
   "aiRefinePlaceholder": "変更を依頼（例：もっと短く、よりフォーマルに）",
   "aiNotice": "AI は間違えることがあります。公開する前にテキストを確認してください。",
   "aiNoText": "先にテキストを選択するか、段落内にカーソルを置いてください。",
-  "aiTooLong": "テキストが長すぎて AI アシスタントで処理できません（{max} 文字超）。"
+  "aiTooLong": "テキストが長すぎて AI アシスタントで処理できません（{max} 文字超）。",
+  "versions": "バージョン履歴",
+  "versionsSave": "バージョンを保存",
+  "versionsRestore": "このバージョンを復元",
+  "versionRestored": "バージョンを復元しました。元に戻すと以前の内容に戻ります。",
+  "versionsChanges": "変更を表示",
+  "versionsSame": "現在の内容と同じです。",
+  "versionsSummary": "現在との比較：追加 {added}、削除 {removed}、変更 {changed}",
+  "versionsEmpty": "まだバージョンがありません。入力中は数分ごと、フォーム送信時、「バージョンを保存」を押したときに保存されます。",
+  "versionOnlyHere": "このバージョンのみ",
+  "versionOnlyCurrent": "現在の内容のみ",
+  "versionFormat": "書式が変更されました",
+  "versionWords": "{count} 語",
+  "versionAuto": "自動保存",
+  "versionManual": "手動で保存",
+  "versionOpened": "ページを開いたとき",
+  "versionSubmit": "フォームと一緒に送信",
+  "versionBeforeRestore": "バージョンを復元する前"
 }

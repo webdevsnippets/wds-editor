@@ -1,6 +1,22 @@
 # Changelog
 
-## 1.8.0 (unreleased)
+## 1.9.0 (unreleased)
+
+- Presets by use (`preset` option): `"basic"` for comments and forum posts (short toolbar, no "/" menu),
+  `"standard"` for blog posts and CMS pages, `"advanced"` for everything (the default, unchanged). The `toolbar`
+  option also takes a preset name, and `WDSEditor.presets` holds the lists to start your own toolbar from:
+  `toolbar: [...WDSEditor.presets.basic, '|', 'image']`. `toolbar`, `bubbleToolbar` and `slashMenu` still win.
+- Inline mode (`inline: true`): edit a section of the page in place instead of a textarea. There is no frame, the
+  content keeps the page's own CSS, and the toolbar floats above the element while it has focus (it sticks to the top
+  of the window in long sections). `destroy()` leaves the edited HTML in the element.
+- Version history (`versions` option, `versions` toolbar item): snapshots in the browser every few minutes while
+  writing, when the form is sent, before a restore and with Save version. The dialog lists them, shows what differs
+  from the current content word by word, and restores a version as one undo step. API: `getVersions()`,
+  `saveVersion(label?)`, `restoreVersion(id)`, `clearVersions()`, `openVersions()`, event `versionRestore`.
+- 17 new UI texts in all 11 languages.
+- Fixed: `addButton()` on an editor with the default toolbar changed the toolbar of editors created after it.
+
+## 1.8.0 (2026-12-05)
 
 - AI assistant (`ai` option, `ai` toolbar item, selection toolbar and "/" menu): improve, fix spelling and grammar,
   shorten, lengthen, simplify, change the tone, summarize, translate, continue writing or follow your own instruction.

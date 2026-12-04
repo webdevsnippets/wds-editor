@@ -146,6 +146,7 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   shortcode: { type: 'button', label: 'shortcode', icon: icons.shortcode, popup: true, run: (e, b) => e.openShortcodeMenu(b), active: (s) => !!selectedShortcode(s), available: (e) => e.hasShortcodes() },
   ai: { type: 'button', label: 'ai', icon: icons.ai, popup: true, run: (e, b) => e.openAiMenu(b), available: (e) => e.hasAi() },
   a11y: { type: 'button', label: 'a11yCheck', icon: icons.accessibility, run: (e) => e.openAccessibilityCheck() },
+  versions: { type: 'button', label: 'versions', icon: icons.versions, run: (e) => e.openVersions(), available: (e) => e.hasVersions() },
   find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
   table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
   blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
@@ -171,9 +172,49 @@ export const DEFAULT_TOOLBAR = [
   'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'textColor', 'highlight', '|',
   'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'snippets', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineHeight', '|',
-  'hr', 'clear', 'pasteText', 'a11y', 'ai', '|',
+  'hr', 'clear', 'pasteText', 'a11y', 'ai', 'versions', '|',
   'source', 'fullscreen'
 ];
+
+export type ToolbarPreset = 'basic' | 'standard' | 'advanced';
+
+/**
+ * Ready-made toolbars by use. Items that need an option (file, template, snippets, shortcode, ai) only show when
+ * that option is set.
+ * - basic: comments, forum posts, short descriptions
+ * - standard: blog posts, CMS pages, product descriptions
+ * - advanced: everything (the default toolbar)
+ */
+export const TOOLBAR_PRESETS: Record<ToolbarPreset, readonly string[]> = {
+  basic: [
+    'undo', 'redo', '|',
+    'bold', 'italic', 'underline', 'strike', '|',
+    'link', 'emoji', '|',
+    'bulletList', 'orderedList', 'blockquote', '|',
+    'clear'
+  ],
+  standard: [
+    'undo', 'redo', '|',
+    'blocks', '|',
+    'bold', 'italic', 'underline', 'strike', 'textColor', 'highlight', '|',
+    'link', 'image', 'file', 'video', 'table', 'emoji', 'template', 'snippets', 'shortcode', '|',
+    'bulletList', 'orderedList', 'taskList', 'blockquote', '|',
+    'alignLeft', 'alignCenter', 'alignRight', '|',
+    'clear', 'a11y', 'ai', 'versions', '|',
+    'source', 'fullscreen'
+  ],
+  advanced: DEFAULT_TOOLBAR
+};
+
+/** Bubble toolbar (above selected text) of each preset. */
+export const BUBBLE_PRESETS: Record<ToolbarPreset, readonly string[]> = {
+  basic: ['bold', 'italic', '|', 'link'],
+  standard: ['bold', 'italic', 'underline', 'strike', 'code', '|', 'link', 'textColor', 'highlight'],
+  advanced: ['bold', 'italic', 'underline', 'strike', 'code', '|', 'link', 'textColor', 'highlight']
+};
+
+export const isToolbarPreset = (value: unknown): value is ToolbarPreset =>
+  value === 'basic' || value === 'standard' || value === 'advanced';
 
 const BLOCK_OPTIONS: Array<[BlockKind, MessageKey]> = [
   ['paragraph', 'paragraph'],

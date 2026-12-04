@@ -280,7 +280,24 @@ export const en = {
   aiRefinePlaceholder: "Ask for a change, e.g. shorter, more formal",
   aiNotice: "AI can make mistakes. Check the text before you publish it.",
   aiNoText: "Select some text, or put the cursor in a paragraph, first.",
-  aiTooLong: "The text is too long for the AI assistant (more than {max} characters)."
+  aiTooLong: "The text is too long for the AI assistant (more than {max} characters).",
+  versions: "Version history",
+  versionsSave: "Save version",
+  versionsRestore: "Restore this version",
+  versionRestored: "Version restored. Undo brings back the previous content.",
+  versionsChanges: "Show changes",
+  versionsSame: "Same as the current content.",
+  versionsSummary: "Compared with now: {added} added, {removed} removed, {changed} changed",
+  versionsEmpty: "No versions yet. A version is saved every few minutes while you write, when the form is sent and when you press Save version.",
+  versionOnlyHere: "Only in this version",
+  versionOnlyCurrent: "Only in the current content",
+  versionFormat: "Formatting changed",
+  versionWords: "{count} words",
+  versionAuto: "Autosaved",
+  versionManual: "Saved by you",
+  versionOpened: "When the page was opened",
+  versionSubmit: "Sent with the form",
+  versionBeforeRestore: "Before restoring a version"
 };
 
 export type Messages = typeof en;
@@ -568,7 +585,24 @@ export const tr: Messages = {
   aiRefinePlaceholder: "Değişiklik isteyin, örneğin daha kısa, daha resmî",
   aiNotice: "Yapay zekâ hata yapabilir. Yayınlamadan önce metni kontrol edin.",
   aiNoText: "Önce bir metin seçin ya da imleci bir paragrafa koyun.",
-  aiTooLong: "Metin yapay zekâ yardımcısı için çok uzun ({max} karakterden fazla)."
+  aiTooLong: "Metin yapay zekâ yardımcısı için çok uzun ({max} karakterden fazla).",
+  versions: "Sürüm geçmişi",
+  versionsSave: "Sürümü kaydet",
+  versionsRestore: "Bu sürümü geri yükle",
+  versionRestored: "Sürüm geri yüklendi. Geri al, önceki içeriği getirir.",
+  versionsChanges: "Değişiklikleri göster",
+  versionsSame: "Şu anki içerikle aynı.",
+  versionsSummary: "Şimdiye göre: {added} eklenen, {removed} silinen, {changed} değişen",
+  versionsEmpty: "Henüz sürüm yok. Yazarken birkaç dakikada bir, form gönderilince ve Sürümü kaydet'e basınca bir sürüm kaydedilir.",
+  versionOnlyHere: "Yalnızca bu sürümde",
+  versionOnlyCurrent: "Yalnızca şu anki içerikte",
+  versionFormat: "Biçim değişti",
+  versionWords: "{count} kelime",
+  versionAuto: "Otomatik kaydedildi",
+  versionManual: "Sizin kaydettiğiniz",
+  versionOpened: "Sayfa açıldığında",
+  versionSubmit: "Formla gönderildi",
+  versionBeforeRestore: "Bir sürüm geri yüklenmeden önce"
 };
 
 const builtIn: Record<string, Messages> = { en, tr };

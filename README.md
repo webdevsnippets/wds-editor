@@ -64,6 +64,8 @@ Each link goes to the documentation with examples.
 - **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, create folders, rename, paste and drop images; your server returns a simple JSON list. Ready server code for ASP.NET Core, PHP, Node.js and Python (Flask) in [`examples/`](examples).
 - **[Image editor](https://webdevsnippets.com/wds-editor#image-editor)**: crop, rotate, flip, resize and convert to WebP in the browser; scale down large uploads automatically.
 - **[Accessibility check](https://webdevsnippets.com/wds-editor#accessibility)**: missing alt text, skipped headings, vague links, low contrast, with quick fixes.
+- **[Inline mode and version history](https://webdevsnippets.com/wds-editor#inline-versions)**: edit page sections in place with a floating toolbar; compare and restore earlier versions.
+- **[Presets](https://webdevsnippets.com/wds-editor#presets)**: `basic`, `standard` or `advanced` toolbars by use, from comment boxes to full page editing.
 - **[Custom buttons and "/" menu entries](https://webdevsnippets.com/wds-editor#custom-buttons)**: add your own toolbar buttons and block shortcuts.
 - **[Tables, images and paste](https://webdevsnippets.com/wds-editor#tables-images)**: merge and split cells, image captions and resize, clean paste from Word (lists included), Google Docs and Excel.
 - **[Markdown, code blocks and the "/" menu](https://webdevsnippets.com/wds-editor#markdown-code)**: Markdown import, export and paste, a code language picker with syntax colors, a selection toolbar.

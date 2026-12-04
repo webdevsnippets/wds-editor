@@ -280,5 +280,22 @@
   "aiRefinePlaceholder": "اطلب تعديلاً، مثل: أقصر، أكثر رسمية",
   "aiNotice": "قد يرتكب الذكاء الاصطناعي أخطاء. راجع النص قبل نشره.",
   "aiNoText": "حدد نصاً أولاً، أو ضع المؤشر داخل فقرة.",
-  "aiTooLong": "النص أطول من أن يعالجه مساعد الذكاء الاصطناعي (أكثر من {max} حرف)."
+  "aiTooLong": "النص أطول من أن يعالجه مساعد الذكاء الاصطناعي (أكثر من {max} حرف).",
+  "versions": "سجل الإصدارات",
+  "versionsSave": "حفظ الإصدار",
+  "versionsRestore": "استعادة هذا الإصدار",
+  "versionRestored": "تمت استعادة الإصدار. التراجع يعيد المحتوى السابق.",
+  "versionsChanges": "إظهار التغييرات",
+  "versionsSame": "مطابق للمحتوى الحالي.",
+  "versionsSummary": "مقارنة بالحالي: {added} مضاف، {removed} محذوف، {changed} معدّل",
+  "versionsEmpty": "لا توجد إصدارات بعد. يُحفظ إصدار كل بضع دقائق أثناء الكتابة، وعند إرسال النموذج، وعند الضغط على حفظ الإصدار.",
+  "versionOnlyHere": "في هذا الإصدار فقط",
+  "versionOnlyCurrent": "في المحتوى الحالي فقط",
+  "versionFormat": "تغيّر التنسيق",
+  "versionWords": "{count} كلمة",
+  "versionAuto": "حُفظ تلقائيًا",
+  "versionManual": "حفظته أنت",
+  "versionOpened": "عند فتح الصفحة",
+  "versionSubmit": "أُرسل مع النموذج",
+  "versionBeforeRestore": "قبل استعادة إصدار"
 }

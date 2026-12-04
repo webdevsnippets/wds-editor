@@ -280,5 +280,22 @@
   "aiRefinePlaceholder": "Änderung anfordern, z. B. kürzer, formeller",
   "aiNotice": "KI kann Fehler machen. Prüfen Sie den Text vor der Veröffentlichung.",
   "aiNoText": "Markieren Sie zuerst Text oder setzen Sie den Cursor in einen Absatz.",
-  "aiTooLong": "Der Text ist für den KI-Assistenten zu lang (mehr als {max} Zeichen)."
+  "aiTooLong": "Der Text ist für den KI-Assistenten zu lang (mehr als {max} Zeichen).",
+  "versions": "Versionsverlauf",
+  "versionsSave": "Version speichern",
+  "versionsRestore": "Diese Version wiederherstellen",
+  "versionRestored": "Version wiederhergestellt. Rückgängig holt den vorherigen Inhalt zurück.",
+  "versionsChanges": "Änderungen anzeigen",
+  "versionsSame": "Gleich wie der aktuelle Inhalt.",
+  "versionsSummary": "Im Vergleich zu jetzt: {added} hinzugefügt, {removed} entfernt, {changed} geändert",
+  "versionsEmpty": "Noch keine Versionen. Beim Schreiben wird alle paar Minuten, beim Absenden des Formulars und mit „Version speichern“ eine Version gespeichert.",
+  "versionOnlyHere": "Nur in dieser Version",
+  "versionOnlyCurrent": "Nur im aktuellen Inhalt",
+  "versionFormat": "Formatierung geändert",
+  "versionWords": "{count} Wörter",
+  "versionAuto": "Automatisch gespeichert",
+  "versionManual": "Von Ihnen gespeichert",
+  "versionOpened": "Beim Öffnen der Seite",
+  "versionSubmit": "Mit dem Formular gesendet",
+  "versionBeforeRestore": "Vor dem Wiederherstellen einer Version"
 }

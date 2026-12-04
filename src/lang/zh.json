@@ -280,5 +280,22 @@
   "aiRefinePlaceholder": "提出修改要求，例如更简短、更正式",
   "aiNotice": "AI 可能会出错，请在发布前检查文本。",
   "aiNoText": "请先选中文本，或将光标放在段落中。",
-  "aiTooLong": "文本对 AI 助手来说太长（超过 {max} 个字符）。"
+  "aiTooLong": "文本对 AI 助手来说太长（超过 {max} 个字符）。",
+  "versions": "版本历史",
+  "versionsSave": "保存版本",
+  "versionsRestore": "恢复此版本",
+  "versionRestored": "已恢复版本。撤销可找回之前的内容。",
+  "versionsChanges": "显示更改",
+  "versionsSame": "与当前内容相同。",
+  "versionsSummary": "与当前相比：新增 {added}，删除 {removed}，修改 {changed}",
+  "versionsEmpty": "还没有版本。编写时每隔几分钟、提交表单时以及点击“保存版本”时都会保存一个版本。",
+  "versionOnlyHere": "仅在此版本中",
+  "versionOnlyCurrent": "仅在当前内容中",
+  "versionFormat": "格式已更改",
+  "versionWords": "{count} 个词",
+  "versionAuto": "自动保存",
+  "versionManual": "由你保存",
+  "versionOpened": "打开页面时",
+  "versionSubmit": "随表单提交",
+  "versionBeforeRestore": "恢复版本之前"
 }

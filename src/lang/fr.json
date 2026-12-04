@@ -280,5 +280,22 @@
   "aiRefinePlaceholder": "Demandez une modification, p. ex. plus court, plus formel",
   "aiNotice": "L’IA peut faire des erreurs. Vérifiez le texte avant de le publier.",
   "aiNoText": "Sélectionnez d’abord du texte ou placez le curseur dans un paragraphe.",
-  "aiTooLong": "Le texte est trop long pour l’assistant IA (plus de {max} caractères)."
+  "aiTooLong": "Le texte est trop long pour l’assistant IA (plus de {max} caractères).",
+  "versions": "Historique des versions",
+  "versionsSave": "Enregistrer la version",
+  "versionsRestore": "Restaurer cette version",
+  "versionRestored": "Version restaurée. Annuler rétablit le contenu précédent.",
+  "versionsChanges": "Afficher les modifications",
+  "versionsSame": "Identique au contenu actuel.",
+  "versionsSummary": "Par rapport à maintenant : {added} ajoutés, {removed} supprimés, {changed} modifiés",
+  "versionsEmpty": "Aucune version pour l’instant. Une version est enregistrée toutes les quelques minutes pendant la saisie, à l’envoi du formulaire et avec « Enregistrer la version ».",
+  "versionOnlyHere": "Uniquement dans cette version",
+  "versionOnlyCurrent": "Uniquement dans le contenu actuel",
+  "versionFormat": "Mise en forme modifiée",
+  "versionWords": "{count} mots",
+  "versionAuto": "Enregistrée automatiquement",
+  "versionManual": "Enregistrée par vous",
+  "versionOpened": "À l’ouverture de la page",
+  "versionSubmit": "Envoyée avec le formulaire",
+  "versionBeforeRestore": "Avant la restauration d’une version"
 }

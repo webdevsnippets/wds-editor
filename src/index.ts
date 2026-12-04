@@ -7,4 +7,5 @@ export { normalizeList, matchesAccept, isImage } from './filemanager/api';
 export { addLanguage, en, tr } from './i18n';
 export type { Messages, MessageKey } from './i18n';
 export { schema } from './schema';
-export { toolbarItems, DEFAULT_TOOLBAR } from './toolbar';
+export { toolbarItems, DEFAULT_TOOLBAR, TOOLBAR_PRESETS, BUBBLE_PRESETS } from './toolbar';
+export type { ToolbarPreset } from './toolbar';

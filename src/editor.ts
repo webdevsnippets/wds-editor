@@ -1,11 +1,11 @@
 import { EditorState, NodeSelection, TextSelection, type Command, type Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
-import { history, undo, redo } from 'prosemirror-history';
+import { history, undo, redo, closeHistory } from 'prosemirror-history';
 import { Fragment, Slice } from 'prosemirror-model';
 import { schema, type ImageAlign } from './schema';
 import { parseHtml, serializeHtml, isEmptyDoc, formatHtml } from './html';
 import { markdownShortcuts, editorKeymap, baseKeys, placeholder, uploadPlaceholders, uploadKey, findUploadPlaceholder } from './plugins';
-import { createToolbar, customToolbarItem, DEFAULT_TOOLBAR, type CustomButton, type ToolbarItem } from './toolbar';
+import { BUBBLE_PRESETS, createToolbar, customToolbarItem, isToolbarPreset, TOOLBAR_PRESETS, type CustomButton, type ToolbarItem, type ToolbarPreset } from './toolbar';
 import { DEFAULT_TEXT_COLORS, DEFAULT_HIGHLIGHT_COLORS, normalizeColor, type Swatch } from './color';
 import { markColor, setMarkColor, linkRange, selectedImage, selectedVideo, selectedShortcode, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
 import {
@@ -31,7 +31,10 @@ import { Autosave, type AutosaveOptions } from './autosave';
 import { codeHighlight, CodeBlockView, normalizeLanguages, type CodeLanguage } from './highlight';
 import { markdownToHtml, markdownToCleanHtml, docToMarkdown, looksLikeMarkdown, hasSemanticHtml } from './markdown';
 import { slashPlugin, type SlashItem } from './ui/slash';
-import { BubbleToolbar, DEFAULT_BUBBLE_TOOLBAR } from './ui/bubble';
+import { BubbleToolbar } from './ui/bubble';
+import { InlineChrome } from './ui/inline';
+import { openVersionPanel } from './ui/versionpanel';
+import { VersionStore, type Version, type VersionOptions } from './versions';
 import { setBlock, toggleList, toggleBlockquote, insertHorizontalRule } from './commands';
 import { icons } from './ui/icons';
 import { normalizeImageOptions, prepareUpload, canEditType, type ImageOptions, type NormalizedImageOptions } from './image';
@@ -82,13 +85,34 @@ export interface WDSEditorOptions {
   /** Text direction of the editor. "auto" (default): right-to-left for Arabic and other RTL languages, otherwise inherited from the page. */
   dir?: 'ltr' | 'rtl' | 'auto';
   theme?: Theme;
-  /** "default", a space separated string ("bold italic | link") or an array of item names. "|" groups items. */
-  toolbar?: 'default' | string | string[] | false;
+  /**
+   * Ready-made setup by use: "basic" (comments, forum posts), "standard" (blog posts, CMS pages) or "advanced"
+   * (everything, the default). It picks the toolbar, the bubble toolbar and whether the "/" menu is on
+   * ("basic" turns it off). The toolbar, bubbleToolbar and slashMenu options still win when you set them.
+   */
+  preset?: ToolbarPreset;
+  /**
+   * A preset name ("basic", "standard", "advanced"; "default" is the preset option's toolbar), a space separated
+   * string ("bold italic | link") or an array of item names. "|" groups items.
+   * Start from a preset: [...WDSEditor.presets.standard, '|', 'myButton'].
+   */
+  toolbar?: 'default' | ToolbarPreset | string | string[] | false;
   /**
    * @deprecated Since 1.6.0 the "Powered by WDS Editor" link is always shown; this option is ignored.
    * The editor is free, and the small link in the status bar is how it is paid for.
    */
   branding?: boolean;
+  /**
+   * Inline mode: edit an element of the page in place (not a textarea). There is no frame; the content keeps the
+   * page's own styles and the toolbar floats above the element while it has focus. height, minHeight, contentCss and
+   * the fullscreen button do not apply.
+   */
+  inline?: boolean;
+  /**
+   * Version history: snapshots in the browser's localStorage every few minutes while writing, when the form is sent
+   * and on demand, with a "versions" toolbar button to compare and restore them. true or { key, max, interval }.
+   */
+  versions?: boolean | VersionOptions;
   /** Show the word / character counter. Default true. */
   wordCount?: boolean;
   /**
@@ -175,7 +199,7 @@ export interface WDSEditorOptions {
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
-export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect' | 'limit';
+export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect' | 'limit' | 'versionRestore';
 /**
  * "upload" and "fileSelect" pass the file object ({url, name, ...}) as the second argument;
  * "limit" (a change was refused by maxLength / maxWords) passes { words, characters }.
@@ -196,15 +220,27 @@ const instances = new WeakMap<HTMLElement, WDSEditor>();
 const cssSize = (value: number | string | undefined): string | undefined =>
   value === undefined ? undefined : typeof value === 'number' ? `${value}px` : value;
 
-function parseToolbar(value: WDSEditorOptions['toolbar']): string[] {
+function parseToolbar(value: WDSEditorOptions['toolbar'], preset: ToolbarPreset = 'advanced'): string[] {
   if (value === false) return [];
-  if (value === undefined || value === 'default') return DEFAULT_TOOLBAR;
-  if (Array.isArray(value)) return value;
+  if (value === undefined || value === 'default') return [...TOOLBAR_PRESETS[preset]];
+  if (isToolbarPreset(value)) return [...TOOLBAR_PRESETS[value]];
+  if (Array.isArray(value)) return [...value];
   return value.split(/\s+/).filter(Boolean);
+}
+
+/** The preset option, checked (unknown names fall back to "advanced" with a warning). */
+function presetOf(options: WDSEditorOptions): ToolbarPreset {
+  const value = options.preset;
+  if (value === undefined || isToolbarPreset(value)) return value ?? 'advanced';
+  console.warn(`[WDS Editor] Unknown preset "${String(value)}"; using "advanced".`);
+  return 'advanced';
 }
 
 export class WDSEditor {
   static readonly version = __WDS_VERSION__;
+
+  /** Toolbar item lists of the presets, to start your own toolbar from: [...WDSEditor.presets.basic, 'image']. */
+  static readonly presets = TOOLBAR_PRESETS;
 
   /** Adds or extends a UI language: WDSEditor.addLanguage('de', { bold: 'Fett' }). */
   static readonly addLanguage = addLanguage;
@@ -239,6 +275,7 @@ export class WDSEditor {
   private readonly counter: HTMLElement | null;
   private toolbar: { element: HTMLElement; update: (state: EditorState) => void };
   private toolbarNames: string[];
+  private readonly preset: ToolbarPreset;
   private readonly customItems: Record<string, ToolbarItem> = {};
   private readonly customSlash: CustomSlashItem[] = [];
   private readonly imageOptions: NormalizedImageOptions;
@@ -259,10 +296,19 @@ export class WDSEditor {
   private readonly onFormSubmit = () => {
     this.syncTarget();
     this.autosave?.clear();
+    this.versions?.save(this.getHTML(), 'submit');
   };
+  private readonly onPageHide = () => {
+    if (!this.destroyed) this.versions?.leave(this.getHTML());
+  };
+  private versions: VersionStore | null = null;
+  private openedHtml = '';
   private readonly onKeydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.fullscreen) this.toggleFullscreen();
   };
+  private readonly inline: boolean;
+  private inlinePanel: HTMLElement | null = null;
+  private inlineChrome: InlineChrome | null = null;
   private sourceMode = false;
   private plainPaste = false;
   private fullscreen = false;
@@ -279,10 +325,12 @@ export class WDSEditor {
     this.textarea = target instanceof HTMLTextAreaElement ? target : null;
     this.originalContent = this.textarea ? this.textarea.value : target.innerHTML;
     const initial = options.content ?? this.originalContent;
+    if (options.inline && this.textarea) console.warn('[WDS Editor] inline works on page elements, not textareas; using the normal editor.');
+    this.inline = !!options.inline && !this.textarea;
 
     // Layout: root > toolbar + content wrap (ProseMirror + source textarea) + status bar
     this.root = document.createElement('div');
-    this.root.className = 'wds-editor';
+    this.root.className = this.inline ? 'wds-editor wds-inline wds-site-styles' : 'wds-editor';
     this.root.dataset.theme = options.theme ?? 'light';
     if (typeof options.language !== 'object') {
       const code = resolveLanguage(options.language);
@@ -302,12 +350,23 @@ export class WDSEditor {
       if (images.edit) this.fileManager.editImage = (file) => this.editImageFile(file.url, file.name, this.t.ieSaveCopy);
     }
     for (const [name, def] of Object.entries(options.buttons ?? {})) this.customItems[name] = customToolbarItem(def);
+    this.preset = presetOf(options);
+    // Before the toolbar: its versions button only shows when versions are on
+    if (options.versions) {
+      this.versions = new VersionStore(
+        options.versions === true ? {} : options.versions,
+        `${location.pathname}#${target.id || target.getAttribute('name') || 'editor'}`
+      );
+      window.addEventListener('pagehide', this.onPageHide);
+    }
     this.customSlash.push(...(options.slashItems ?? []));
 
     this.contentWrap = document.createElement('div');
     this.contentWrap.className = 'wds-content-wrap';
-    const height = cssSize(options.height);
-    if (height) {
+    const height = this.inline ? undefined : cssSize(options.height);
+    if (this.inline) {
+      // The element's own size and the page's styles apply
+    } else if (height) {
       this.contentWrap.style.height = height;
       this.root.classList.add('wds-fixed-height');
     } else {
@@ -343,7 +402,7 @@ export class WDSEditor {
             ]
           : []),
         ...(shortcodePlugin(schema, shortcodeNames) ? [shortcodePlugin(schema, shortcodeNames)!] : []),
-        ...(options.slashMenu !== false ? [slashPlugin(this.root, () => this.slashItems(), { menu: this.t.slashMenu })] : []),
+        ...((options.slashMenu ?? this.preset !== 'basic') ? [slashPlugin(this.root, () => this.slashItems(), { menu: this.t.slashMenu })] : []),
         tableEditing(),
         keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, 'Mod-f': () => (this.openFind(), true) }),
         findPlugin(),
@@ -446,13 +505,21 @@ export class WDSEditor {
     });
     this.contentWrap.append(this.sourceArea);
 
-    this.toolbarNames = parseToolbar(options.toolbar);
-    if (options.toolbar === undefined || options.toolbar === 'default') this.toolbarNames = withCustomButtons(this.toolbarNames, Object.keys(this.customItems));
+    const preset = this.preset;
+    this.toolbarNames = parseToolbar(options.toolbar, preset);
+    if (this.inline) this.toolbarNames = this.toolbarNames.filter((name) => name !== 'fullscreen');
+    if (options.toolbar === undefined || options.toolbar === 'default' || isToolbarPreset(options.toolbar)) this.toolbarNames = withCustomButtons(this.toolbarNames, Object.keys(this.customItems));
     this.toolbar = createToolbar(this, this.toolbarNames, this.t, this.customItems);
-    if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
-      this.root.append(this.toolbar.element);
+    if (this.inline) {
+      // Toolbar and status bar float above the element (see InlineChrome)
+      this.inlinePanel = document.createElement('div');
+      this.inlinePanel.className = 'wds-inline-panel';
+      this.root.append(this.inlinePanel);
     }
-    const bubbleItems = options.bubbleToolbar === undefined ? (this.ai ? ['ai', '|', ...DEFAULT_BUBBLE_TOOLBAR] : DEFAULT_BUBBLE_TOOLBAR) : parseToolbar(options.bubbleToolbar);
+    if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
+      (this.inlinePanel ?? this.root).append(this.toolbar.element);
+    }
+    const bubbleItems = options.bubbleToolbar === undefined ? (this.ai && preset !== 'basic' ? ['ai', '|', ...BUBBLE_PRESETS[preset]] : [...BUBBLE_PRESETS[preset]]) : parseToolbar(options.bubbleToolbar);
     this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t, this.customItems) : null;
     this.blockbar = new BlockToolbar(this, this.view, this.t);
     this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
@@ -485,7 +552,8 @@ export class WDSEditor {
       brand.innerHTML = `${escapeText(this.t.poweredBy)} <strong>WDS Editor</strong>`;
       status.append(brand);
     }
-    if (status.childElementCount) this.root.append(status);
+    if (status.childElementCount) (this.inlinePanel ?? this.root).append(status);
+    if (this.inlinePanel) this.inlineChrome = new InlineChrome(this.root, this.inlinePanel, () => !this.readOnly);
 
     // Mount: a textarea stays in the form (hidden) and receives the HTML; other elements host the editor
     if (this.textarea) {
@@ -499,6 +567,7 @@ export class WDSEditor {
 
     instances.set(target, this);
     this.lastHtml = this.getHTML();
+    this.openedHtml = this.lastHtml;
     this.autosave?.check(this.lastHtml);
     this.syncTarget();
     this.refresh();
@@ -606,6 +675,7 @@ export class WDSEditor {
     this.root.classList.toggle('is-readonly', value);
     this.sourceArea.readOnly = value;
     this.view.setProps({}); // re-evaluates editable()
+    if (value) this.inlineChrome?.hide();
     this.refresh();
   }
 
@@ -680,6 +750,7 @@ export class WDSEditor {
   }
 
   toggleFullscreen(): void {
+    if (this.inline) return;
     this.fullscreen = !this.fullscreen;
     this.root.classList.toggle('is-fullscreen', this.fullscreen);
     document.documentElement.classList.toggle('wds-noscroll', this.fullscreen);
@@ -1011,7 +1082,7 @@ export class WDSEditor {
     }
     const next = createToolbar(this, this.toolbarNames, this.t, this.customItems);
     if (this.toolbar.element.isConnected) this.toolbar.element.replaceWith(next.element);
-    else if (this.options.toolbar !== false) this.root.prepend(next.element);
+    else if (this.options.toolbar !== false) (this.inlinePanel ?? this.root).prepend(next.element);
     this.toolbar = next;
     this.refresh();
   }
@@ -1125,6 +1196,54 @@ export class WDSEditor {
 
   hasAi(): boolean {
     return !!this.ai;
+  }
+
+  // ---------- version history ----------
+
+  /** True when the versions option is on. */
+  hasVersions(): boolean {
+    return !!this.versions;
+  }
+
+  /** Saved versions, newest first: { id, time, html, words, kind, label? }. */
+  getVersions(): Version[] {
+    return this.versions?.list() ?? [];
+  }
+
+  /** Saves the current content as a version (unless the newest version has the same content). */
+  saveVersion(label?: string): Version | null {
+    return this.versions?.save(this.getHTML(), 'manual', label) ?? null;
+  }
+
+  /** Replaces the content with a saved version. The current content is saved first, and undo brings it back. */
+  restoreVersion(id: string): boolean {
+    const version = this.versions?.get(id);
+    if (!version || this.readOnly) return false;
+    if (this.sourceMode) this.toggleSource();
+    this.versions!.save(this.getHTML(), 'restore');
+    // Its own undo step, even right after typing
+    this.dispatch(closeHistory(this.view.state.tr));
+    this.setHTML(version.html);
+    this.showNotice(this.t.versionRestored);
+    this.emit('versionRestore', version);
+    return true;
+  }
+
+  /** Removes every saved version of this document. */
+  clearVersions(): void {
+    this.versions?.clear();
+  }
+
+  /** Opens the version history dialog. */
+  openVersions(): void {
+    if (!this.versions) return;
+    openVersionPanel(this.root, this.t, {
+      list: () => this.getVersions(),
+      current: () => this.getHTML(),
+      save: () => this.saveVersion(),
+      restore: (version) => this.restoreVersion(version.id),
+      onClose: () => this.view.focus()
+    });
   }
 
   /** Opens the AI action menu under a toolbar button (or another element). */
@@ -1428,8 +1547,10 @@ export class WDSEditor {
     closeMenus();
     this.bubble?.destroy();
     this.blockbar.destroy();
+    this.inlineChrome?.destroy();
     this.view.destroy();
     document.removeEventListener('keydown', this.onKeydown);
+    window.removeEventListener('pagehide', this.onPageHide);
     if (this.fullscreen) document.documentElement.classList.remove('wds-noscroll');
     if (this.textarea) {
       this.textarea.form?.removeEventListener('submit', this.onFormSubmit);
@@ -1455,6 +1576,7 @@ export class WDSEditor {
         this.lastHtml = html;
         this.syncTarget(html);
         this.autosave?.schedule(html);
+        this.versions?.changed(html, this.openedHtml);
         this.options.onChange?.(html, this);
         this.emit('change');
       }
@@ -1472,6 +1594,7 @@ export class WDSEditor {
     this.lastHtml = serializeHtml(state.doc);
     this.syncTarget(this.lastHtml);
     this.autosave?.schedule(this.lastHtml);
+    this.versions?.changed(this.lastHtml, this.openedHtml);
     this.options.onChange?.(this.lastHtml, this);
     this.emit('change');
   }
