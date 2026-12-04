@@ -10,3 +10,4 @@ examples/**/uploads/
 test-results/
 playwright-report/
 .vs/
+__pycache__/

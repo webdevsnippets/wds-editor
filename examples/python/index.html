@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WDS Editor + Flask</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/wds-editor.min.css">
+  <style>body { max-width: 900px; margin: 40px auto; padding: 0 16px; font-family: system-ui, sans-serif; }</style>
+</head>
+<body>
+  <h1>WDS Editor + Flask</h1>
+  <textarea id="content"><p>Click the image button to open the file manager.</p></textarea>
+  <script src="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/wds-editor.min.js"></script>
+  <script>
+    WDSEditor.init({
+      selector: '#content',
+      fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+    });
+  </script>
+</body>
+</html>

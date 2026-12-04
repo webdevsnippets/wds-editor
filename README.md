@@ -57,7 +57,7 @@ Examples: [React, Vue and Angular docs](https://webdevsnippets.com/wds-editor#fr
 
 Each link goes to the documentation with examples.
 
-- **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, paste and drop images; your server returns a simple JSON list. Ready server code for Node.js, ASP.NET Core and PHP in [`examples/`](examples).
+- **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, paste and drop images; your server returns a simple JSON list. Ready server code for ASP.NET Core, PHP, Node.js and Python (Flask) in [`examples/`](examples).
 - **[Image editor](https://webdevsnippets.com/wds-editor#image-editor)**: crop, rotate, flip, resize and convert to WebP in the browser; scale down large uploads automatically.
 - **[Accessibility check](https://webdevsnippets.com/wds-editor#accessibility)**: missing alt text, skipped headings, vague links, low contrast, with quick fixes.
 - **[Custom buttons and "/" menu entries](https://webdevsnippets.com/wds-editor#custom-buttons)**: add your own toolbar buttons and block shortcuts.
