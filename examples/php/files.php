@@ -6,7 +6,9 @@
  *   fileManager: {
  *     listUrl:   '/files.php?action=list',
  *     uploadUrl: '/files.php?action=upload',
- *     deleteUrl: '/files.php?action=delete'
+ *     deleteUrl: '/files.php?action=delete',
+ *     folderUrl: '/files.php?action=folder',   // optional: create a folder
+ *     renameUrl: '/files.php?action=rename'    // optional: rename a file (keeps its extension)
  *   }
  *
  * IMPORTANT: add your own login check in authorize() before using this on a public site.
@@ -96,14 +98,38 @@ function file_info(string $dir, string $virtualDir, string $name): array
 /** "Yaz Kampanyası (1).JPG" -> "yaz-kampanyasi-1.jpg" */
 function safe_name(string $original, string $ext): string
 {
-    $base = pathinfo($original, PATHINFO_FILENAME);
-    $base = strtr($base, ['ı' => 'i', 'İ' => 'i', 'ğ' => 'g', 'Ğ' => 'g', 'ü' => 'u', 'Ü' => 'u', 'ş' => 's', 'Ş' => 's', 'ö' => 'o', 'Ö' => 'o', 'ç' => 'c', 'Ç' => 'c']);
+    $base = safe_base(pathinfo($original, PATHINFO_FILENAME));
+    return ($base !== '' ? $base : 'file') . '.' . $ext;
+}
+
+/** "Yaz Kampanyası (1)" -> "yaz-kampanyasi-1"; no dots, slashes or control characters survive. May be "". */
+function safe_base(string $text): string
+{
+    $base = strtr($text, ['ı' => 'i', 'İ' => 'i', 'ğ' => 'g', 'Ğ' => 'g', 'ü' => 'u', 'Ü' => 'u', 'ş' => 's', 'Ş' => 's', 'ö' => 'o', 'Ö' => 'o', 'ç' => 'c', 'Ç' => 'c']);
     if (function_exists('iconv')) {
         $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $base);
         if ($converted !== false) $base = $converted;
     }
     $base = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($base)), '-');
-    return substr($base !== '' ? $base : 'file', 0, 80) . '.' . $ext;
+    return rtrim(substr($base, 0, 80), '-');
+}
+
+/** "/uploads/blog/a.jpg" -> [real folder, virtual folder, file name]; same rules for delete and rename. */
+function resolve_file_url($url): array
+{
+    $url = is_string($url) ? $url : '';
+    if (strpos($url, PUBLIC_URL . '/') !== 0) respond(400, ['error' => 'Invalid url']);
+    $relative = rawurldecode((string)strtok(substr($url, strlen(PUBLIC_URL) + 1), '?#'));
+    $name = basename($relative);
+    if ($name === '' || $name[0] === '.' || !isset(ALLOWED[ext_of($name)])) respond(400, ['error' => 'Invalid url']);
+    [$dir, $virtual] = resolve_folder(dirname('/' . $relative));
+    return [$dir, $virtual, $name];
+}
+
+function json_body(): array
+{
+    $body = json_decode((string)file_get_contents('php://input'), true);
+    return is_array($body) ? $body : [];
 }
 
 function free_name(string $dir, string $name): string
@@ -175,17 +201,47 @@ if ($action === 'upload' && $method === 'POST') {
 }
 
 if ($action === 'delete' && $method === 'POST') {
-    $body = json_decode((string)file_get_contents('php://input'), true);
-    $url = is_array($body) && is_string($body['url'] ?? null) ? $body['url'] : '';
-    if (strpos($url, PUBLIC_URL . '/') !== 0) respond(400, ['error' => 'Invalid url']);
-    $relative = rawurldecode(strtok(substr($url, strlen(PUBLIC_URL) + 1), '?#'));
-    $name = basename($relative);
-    if ($name === '' || $name[0] === '.' || !isset(ALLOWED[ext_of($name)])) respond(400, ['error' => 'Invalid url']);
-    [$dir] = resolve_folder(dirname('/' . $relative));
+    [$dir, , $name] = resolve_file_url(json_body()['url'] ?? null);
     $path = $dir . '/' . $name;
     if (!is_file($path)) respond(404, ['error' => 'File not found']);
     if (!unlink($path)) respond(500, ['error' => 'File could not be deleted']);
     respond(200, ['ok' => true]);
+}
+
+// { path: "/blog", name: "New folder" } -> { folder: { name, path } }
+if ($action === 'folder' && $method === 'POST') {
+    $body = json_body();
+    $name = safe_base(is_string($body['name'] ?? null) ? $body['name'] : '');
+    if ($name === '') respond(400, ['error' => 'Invalid folder name']);
+    [$dir, $virtual] = resolve_folder(is_string($body['path'] ?? null) ? $body['path'] : '/');
+    $path = $dir . '/' . $name;
+    if (file_exists($path)) respond(409, ['error' => 'A folder with this name already exists.']);
+    if (!@mkdir($path, 0755)) {
+        respond(file_exists($path) ? 409 : 500, ['error' => file_exists($path) ? 'A folder with this name already exists.' : 'Folder could not be created']);
+    }
+    respond(200, ['folder' => ['name' => $name, 'path' => ($virtual === '/' ? '' : $virtual) . '/' . $name]]);
+}
+
+// { url, name: "beach" } -> { file }. The file always keeps its extension: "beach.php" on a JPG becomes "beach-php.jpg".
+if ($action === 'rename' && $method === 'POST') {
+    $body = json_body();
+    [$dir, $virtual, $name] = resolve_file_url($body['url'] ?? null);
+    if (!is_file($dir . '/' . $name)) respond(404, ['error' => 'File not found']);
+    $ext = ext_of($name);
+    $wanted = trim(is_string($body['name'] ?? null) ? $body['name'] : '');
+    if (ext_of($wanted) === $ext) $wanted = substr($wanted, 0, -(strlen($ext) + 1));
+    $base = safe_base($wanted);
+    if ($base === '') respond(400, ['error' => 'Invalid file name']);
+    $target = $base . '.' . $ext;
+    if ($target !== $name) {
+        // a case-only change (Photo.jpg -> photo.jpg) is the same file on case-insensitive disks
+        if (strtolower($target) !== strtolower($name) && file_exists($dir . '/' . $target)) {
+            respond(409, ['error' => 'A file with this name already exists.']);
+        }
+        if (!rename($dir . '/' . $name, $dir . '/' . $target)) respond(500, ['error' => 'File could not be renamed']);
+    }
+    clearstatcache();
+    respond(200, ['file' => file_info($dir, $virtual, $target)]);
 }
 
 respond(404, ['error' => 'Unknown action']);

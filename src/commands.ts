@@ -29,7 +29,7 @@ export function setBlock(kind: BlockKind): Command {
   return setBlockType(schema.nodes.heading, { level: Number(kind.slice(-1)) });
 }
 
-export const toggle = (name: 'strong' | 'em' | 'underline' | 'strike' | 'code'): Command => toggleMark(schema.marks[name]);
+export const toggle = (name: 'strong' | 'em' | 'underline' | 'strike' | 'code' | 'subscript' | 'superscript'): Command => toggleMark(schema.marks[name]);
 
 /** Inside a node of this type somewhere up the tree? */
 export function inside(state: EditorState, type: NodeType): boolean {
@@ -38,14 +38,25 @@ export function inside(state: EditorState, type: NodeType): boolean {
   return false;
 }
 
-/** Type of the closest list around the cursor (bullet_list / ordered_list) or null. */
+const isList = (type: NodeType) => type === schema.nodes.bullet_list || type === schema.nodes.ordered_list || type === schema.nodes.task_list;
+
+/** Type of the closest list around the cursor (bullet_list / ordered_list / task_list) or null. */
 export function nearestList(state: EditorState): NodeType | null {
   const { $from } = state.selection;
   for (let d = $from.depth; d > 0; d--) {
     const type = $from.node(d).type;
-    if (type === schema.nodes.bullet_list || type === schema.nodes.ordered_list) return type;
+    if (isList(type)) return type;
   }
   return null;
+}
+
+/** The same list with another type; items become checklist items or plain list items (checked state is dropped). */
+function convertList(list: PMNode, type: NodeType): PMNode {
+  const itemType = type === schema.nodes.task_list ? schema.nodes.task_item : schema.nodes.list_item;
+  if (list.type === type) return list;
+  const items: PMNode[] = [];
+  list.forEach((item) => items.push(itemType.create(itemType === schema.nodes.task_item ? { checked: false } : null, item.content)));
+  return type.create(type === schema.nodes.ordered_list ? { order: 1 } : null, items);
 }
 
 /** Lists toggle: clicking the active list type unwraps it, another list type converts it. */
@@ -54,19 +65,43 @@ export function toggleList(type: NodeType): Command {
     const { $from } = state.selection;
     for (let d = $from.depth; d > 0; d--) {
       const node = $from.node(d);
-      if (node.type === schema.nodes.bullet_list || node.type === schema.nodes.ordered_list) {
-        if (node.type === type) return liftListItem(schema.nodes.list_item)(state, dispatch, view);
-        if (dispatch) dispatch(state.tr.setNodeMarkup($from.before(d), type));
-        return true;
+      if (!isList(node.type)) continue;
+      if (node.type === type) {
+        const item = node.type === schema.nodes.task_list ? schema.nodes.task_item : schema.nodes.list_item;
+        return liftListItem(item)(state, dispatch, view);
       }
+      if (dispatch) {
+        const pos = $from.before(d);
+        const sameItems = (node.type === schema.nodes.task_list) === (type === schema.nodes.task_list);
+        const tr = sameItems ? state.tr.setNodeMarkup(pos, type) : state.tr.replaceWith(pos, pos + node.nodeSize, convertList(node, type));
+        if (!sameItems) tr.setSelection(TextSelection.create(tr.doc, Math.min(state.selection.from, tr.doc.content.size)));
+        dispatch(tr.scrollIntoView());
+      }
+      return true;
     }
     return wrapInList(type)(state, dispatch, view);
   };
 }
 
-export const indent: Command = sinkListItem(schema.nodes.list_item);
+/** Clicks on a checklist checkbox (and the keyboard command Mod-Enter in a checklist item). */
+export function toggleTaskChecked(pos?: number): Command {
+  return (state, dispatch) => {
+    let at = pos;
+    if (at === undefined) {
+      const { $from } = state.selection;
+      for (let d = $from.depth; d > 0 && at === undefined; d--) if ($from.node(d).type === schema.nodes.task_item) at = $from.before(d);
+    }
+    const node = at === undefined ? null : state.doc.nodeAt(at);
+    if (!node || node.type !== schema.nodes.task_item) return false;
+    if (dispatch) dispatch(state.tr.setNodeMarkup(at!, undefined, { ...node.attrs, checked: !node.attrs.checked }));
+    return true;
+  };
+}
+
+export const indent: Command = (state, dispatch, view) =>
+  sinkListItem(schema.nodes.list_item)(state, dispatch, view) || sinkListItem(schema.nodes.task_item)(state, dispatch, view);
 export const outdent: Command = (state, dispatch, view) =>
-  liftListItem(schema.nodes.list_item)(state, dispatch, view) || lift(state, dispatch);
+  liftListItem(schema.nodes.list_item)(state, dispatch, view) || liftListItem(schema.nodes.task_item)(state, dispatch, view) || lift(state, dispatch);
 
 export function toggleBlockquote(): Command {
   return (state, dispatch) => (inside(state, schema.nodes.blockquote) ? lift(state, dispatch) : wrapIn(schema.nodes.blockquote)(state, dispatch));
@@ -126,7 +161,7 @@ export const clearFormatting: Command = (state, dispatch) => {
       tr.setBlockType(pos, pos + node.nodeSize, schema.nodes.paragraph);
       return false;
     }
-    if (node.type === schema.nodes.paragraph && node.attrs.align) tr.setNodeMarkup(pos, undefined, { align: null });
+    if (node.type === schema.nodes.paragraph && (node.attrs.align || node.attrs.lineHeight)) tr.setNodeMarkup(pos, undefined, { align: null, lineHeight: null });
     return true;
   });
   if (dispatch) dispatch(tr);
@@ -294,4 +329,84 @@ export function setMarkColor(name: 'textColor' | 'highlight', color: string | nu
     dispatch(tr.scrollIntoView());
     return true;
   };
+}
+
+// ---------- font family, font size, line height ----------
+
+type ValueMark = 'fontSize' | 'fontFamily';
+const VALUE_ATTR: Record<ValueMark, string> = { fontSize: 'size', fontFamily: 'family' };
+
+/** Font size / family at the cursor or across the selection: the value, null for none, undefined when mixed. */
+export function markValue(state: EditorState, name: ValueMark): string | null | undefined {
+  const type = schema.marks[name];
+  const attr = VALUE_ATTR[name];
+  const { from, to, empty, $from } = state.selection;
+  if (empty) return (type.isInSet(state.storedMarks || $from.marks())?.attrs[attr] as string) ?? null;
+  let value: string | null | undefined;
+  let first = true;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return;
+    const v = (type.isInSet(node.marks)?.attrs[attr] as string) ?? null;
+    if (first) {
+      value = v;
+      first = false;
+    } else if (value !== v) value = undefined;
+  });
+  return first ? null : value;
+}
+
+/** Sets (or with null removes) the font size / family; with an empty selection it applies to what is typed next. */
+export function setMarkValue(name: ValueMark, value: string | null): Command {
+  return (state, dispatch) => {
+    const type = schema.marks[name];
+    const { from, to, empty } = state.selection;
+    if (!dispatch) return true;
+    const tr = state.tr;
+    const mark = value ? type.create({ [VALUE_ATTR[name]]: value }) : null;
+    if (empty) {
+      tr.removeStoredMark(type);
+      if (mark) tr.addStoredMark(mark);
+    } else {
+      tr.removeMark(from, to, type);
+      if (mark) tr.addMark(from, to, mark);
+    }
+    dispatch(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/** Line height of every paragraph and heading in the selection (null = the site's default). */
+export function setLineHeight(value: string | null): Command {
+  return (state, dispatch) => {
+    const { from, to } = state.selection;
+    const tr = state.tr;
+    let applicable = false;
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (node.type === schema.nodes.paragraph || node.type === schema.nodes.heading) {
+        applicable = true;
+        if (node.attrs.lineHeight !== value) tr.setNodeMarkup(pos, undefined, { ...node.attrs, lineHeight: value });
+        return false;
+      }
+      return true;
+    });
+    if (!applicable) return false;
+    if (dispatch) dispatch(tr);
+    return true;
+  };
+}
+
+export function currentLineHeight(state: EditorState): string | null | undefined {
+  const { from, to } = state.selection;
+  let value: string | null | undefined;
+  let first = true;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (node.type !== schema.nodes.paragraph && node.type !== schema.nodes.heading) return true;
+    const v = (node.attrs.lineHeight as string) ?? null;
+    if (first) {
+      value = v;
+      first = false;
+    } else if (v !== value) value = undefined;
+    return false;
+  });
+  return first ? null : value;
 }

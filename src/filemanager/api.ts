@@ -3,6 +3,8 @@
  *   GET  listUrl?path=/&q=&page=1  -> { path, folders: [{name, path}], files: [{url, name, ...}], hasMore }  (or a plain array of files)
  *   POST uploadUrl (multipart: file, path) -> { file: {url, name, ...} }
  *   POST deleteUrl (JSON: {url})            -> { ok: true }
+ *   POST folderUrl (JSON: {path, name})     -> { folder: {name, path} }        (optional, 1.6.0)
+ *   POST renameUrl (JSON: {url, name})      -> { file: {url, name, ...} }      (optional, 1.6.0; the server keeps the extension)
  *   Errors: any 4xx/5xx, optionally with { error: "message" }.
  * Only files[].url and files[].name are required; everything else is optional.
  */
@@ -45,6 +47,10 @@ export interface FileManagerOptions {
   upload?: (file: File, path: string, onProgress: (fraction: number) => void) => Promise<Partial<FileItem> & { url: string; name?: string }>;
   /** Optional JSON POST endpoint for deleting a file. */
   deleteUrl?: string;
+  /** Optional JSON POST endpoint for creating a folder: { path, name } -> { folder: { name, path } }. */
+  folderUrl?: string;
+  /** Optional JSON POST endpoint for renaming a file: { url, name } -> { file }. The server keeps the file extension. */
+  renameUrl?: string;
   /** Extra request headers, e.g. a CSRF token. */
   headers?: Record<string, string>;
   /** Send cookies with cross-origin requests. */
@@ -265,18 +271,52 @@ export class FileApi {
     });
   }
 
-  async remove(url: string): Promise<void> {
-    const { deleteUrl } = this.options;
-    if (!deleteUrl) throw new FileApiError('Delete is not configured');
+  get canCreateFolder(): boolean {
+    return !!this.options.folderUrl;
+  }
+
+  get canRename(): boolean {
+    return !!this.options.renameUrl;
+  }
+
+  /** JSON POST to one of the endpoints; resolves with the parsed response. */
+  private async post(url: string | undefined, body: unknown, what: string): Promise<Record<string, unknown>> {
+    if (!url) throw new FileApiError(`${what} is not configured`);
     let response: Response;
     try {
       response = await fetch(
-        new URL(deleteUrl, document.baseURI).href,
-        this.init({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) })
+        new URL(url, document.baseURI).href,
+        this.init({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       );
     } catch (error) {
       throw new FileApiError((error as Error).message || 'Network error', 'network');
     }
     if (!response.ok) throw new FileApiError(await readError(response));
+    try {
+      const data = await response.json();
+      return data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async remove(url: string): Promise<void> {
+    await this.post(this.options.deleteUrl, { url }, 'Delete');
+  }
+
+  /** Creates a folder inside path and resolves with it. */
+  async createFolder(path: string, name: string): Promise<FolderItem> {
+    const data = await this.post(this.options.folderUrl, { path, name }, 'Create folder');
+    const folder = (data.folder ?? {}) as Record<string, unknown>;
+    if (!str(folder.name) || !str(folder.path)) throw new FileApiError('Invalid folder response', 'response');
+    return { name: folder.name as string, path: normalizePath(folder.path as string) };
+  }
+
+  /** Renames a file and resolves with the renamed file (new url). */
+  async rename(url: string, name: string): Promise<FileItem> {
+    const data = await this.post(this.options.renameUrl, { url, name }, 'Rename');
+    const item = normalizeFile(data.file);
+    if (!item) throw new FileApiError('Invalid rename response', 'response');
+    return item;
   }
 }

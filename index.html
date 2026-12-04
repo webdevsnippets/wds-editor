@@ -42,7 +42,7 @@
     let options = {
       selector: '#content', placeholder: 'Start writing…', language: 'en',
       // served by the dev server (examples/node/wds-files.mjs, files in .dev-uploads)
-      fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+      fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete', folderUrl: '/files/folder', renameUrl: '/files/rename' }
     };
     const log = (name) => (e, file) => (out.textContent = name + ': ' + JSON.stringify(file));
     let editor = WDSEditor.init(options).on('upload', log('upload')).on('fileSelect', log('fileSelect'));

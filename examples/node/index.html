@@ -16,7 +16,10 @@
   <script>
     WDSEditor.init({
       selector: '#content',
-      fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+      fileManager: {
+        listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete',
+        folderUrl: '/files/folder', renameUrl: '/files/rename'
+      }
     });
   </script>
 </body>

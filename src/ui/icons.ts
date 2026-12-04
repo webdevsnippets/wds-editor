@@ -3,6 +3,12 @@ const svg = (body: string): string =>
   `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const icons: Record<string, string> = {
+  subscript: svg('<path d="m4 5 8 10M12 5 4 15"/><path d="M20 20h-4c0-1.5.6-2 2-2.8 1.1-.6 2-1.2 2-2.2a1.5 1.5 0 0 0-2.8-.8"/>'),
+  superscript: svg('<path d="m4 9 8 10M12 9l-8 10"/><path d="M20 11h-4c0-1.5.6-2 2-2.8 1.1-.6 2-1.2 2-2.2a1.5 1.5 0 0 0-2.8-.8"/>'),
+  charmap: svg('<path d="M5 19h4v-2.5A6.5 6.5 0 0 1 5.5 10a6.5 6.5 0 0 1 13 0 6.5 6.5 0 0 1-3.5 6.5V19h4"/>'),
+  taskList: svg('<rect x="3.5" y="4.5" width="5" height="5" rx="1"/><path d="m4.8 7 1.2 1.2L8.5 5.6"/><rect x="3.5" y="14.5" width="5" height="5" rx="1"/><path d="M12 7h8M12 17h8"/>'),
+  newFolder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/>'),
+  rename: svg('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14 8l2 2"/>'),
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
   redo: svg('<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>'),
   bold: svg('<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7z"/>'),

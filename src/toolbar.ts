@@ -3,7 +3,7 @@ import { undoDepth, redoDepth } from 'prosemirror-history';
 import { isInTable } from 'prosemirror-tables';
 import { schema } from './schema';
 import {
-  markActive, currentBlock, setBlock, toggle, toggleList, indent, outdent, toggleBlockquote, inside,
+  markActive, currentBlock, setBlock, toggle, toggleList, indent, outdent, toggleBlockquote, inside, markValue, setMarkValue, setLineHeight, currentLineHeight,
   setAlign, currentAlign, nearestList, insertHorizontalRule, clearFormatting, linkRange, selectedImage, selectedVideo, selectedShortcode, markColor, type BlockKind
 } from './commands';
 import type { Messages, MessageKey } from './i18n';
@@ -35,7 +35,21 @@ export interface ToolbarSelect {
   type: 'blocks';
 }
 
-export type ToolbarItem = ToolbarButton | ToolbarSelect;
+/** A dropdown of values (font, size, line spacing). The first option ("default") removes the value. */
+export interface ToolbarDropdown {
+  type: 'select';
+  label: MessageKey;
+  defaultLabel: MessageKey;
+  options: (editor: WDSEditor) => Array<{ value: string; label: string }>;
+  /** Current value; null = default, undefined = mixed selection. */
+  current: (state: EditorState) => string | null | undefined;
+  apply: (editor: WDSEditor, value: string | null) => void;
+  enabled?: (state: EditorState) => boolean;
+  /** Shows each font name in its own font. */
+  preview?: 'family';
+}
+
+export type ToolbarItem = ToolbarButton | ToolbarSelect | ToolbarDropdown;
 
 /** A button added with the buttons option or editor.addButton(). */
 export interface CustomButton {
@@ -92,6 +106,35 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   strike: { type: 'button', label: 'strike', icon: icons.strike, run: cmd(toggle('strike')), active: (s) => markActive(s, schema.marks.strike) },
   textColor: { type: 'button', label: 'textColor', icon: icons.textColor, popup: true, run: (e, b) => e.openColorPicker('textColor', b), swatch: (s) => markColor(s, 'textColor') },
   highlight: { type: 'button', label: 'highlight', icon: icons.highlight, popup: true, run: (e, b) => e.openColorPicker('highlight', b), swatch: (s) => markColor(s, 'highlight') },
+  subscript: { type: 'button', label: 'subscript', icon: icons.subscript, shortcut: 'Mod+,', run: cmd(toggle('subscript')), active: (s) => markActive(s, schema.marks.subscript) },
+  superscript: { type: 'button', label: 'superscript', icon: icons.superscript, shortcut: 'Mod+.', run: cmd(toggle('superscript')), active: (s) => markActive(s, schema.marks.superscript) },
+  fontFamily: {
+    type: 'select',
+    label: 'fontFamily',
+    defaultLabel: 'fontFamilyDefault',
+    preview: 'family',
+    options: (e) => e.fontOptions('family'),
+    current: (s) => markValue(s, 'fontFamily'),
+    apply: (e, v) => e.exec(setMarkValue('fontFamily', v))
+  },
+  fontSize: {
+    type: 'select',
+    label: 'fontSize',
+    defaultLabel: 'fontSizeDefault',
+    options: (e) => e.fontOptions('size'),
+    current: (s) => markValue(s, 'fontSize'),
+    apply: (e, v) => e.exec(setMarkValue('fontSize', v))
+  },
+  lineHeight: {
+    type: 'select',
+    label: 'lineHeight',
+    defaultLabel: 'lineHeightDefault',
+    options: (e) => e.fontOptions('lineHeight'),
+    current: (s) => currentLineHeight(s),
+    apply: (e, v) => e.exec(setLineHeight(v)),
+    enabled: (s) => setLineHeight(null)(s)
+  },
+  charmap: { type: 'button', label: 'charmap', icon: icons.charmap, popup: true, run: (e, b) => e.openCharacterMap(b) },
   code: { type: 'button', label: 'code', icon: icons.code, run: cmd(toggle('code')), active: (s) => markActive(s, schema.marks.code) },
   link: { type: 'button', label: 'link', icon: icons.link, shortcut: 'Mod+K', run: (e) => e.openLinkDialog(), active: (s) => !!linkRange(s) },
   image: { type: 'button', label: 'image', icon: icons.image, run: (e) => e.openImageDialog(), active: (s) => !!selectedImage(s) },
@@ -106,6 +149,7 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
   bulletList: { type: 'button', label: 'bulletList', icon: icons.bulletList, run: cmd(toggleList(schema.nodes.bullet_list)), active: (s) => nearestList(s) === schema.nodes.bullet_list },
   orderedList: { type: 'button', label: 'orderedList', icon: icons.orderedList, run: cmd(toggleList(schema.nodes.ordered_list)), active: (s) => nearestList(s) === schema.nodes.ordered_list },
+  taskList: { type: 'button', label: 'taskList', icon: icons.taskList, run: cmd(toggleList(schema.nodes.task_list)), active: (s) => nearestList(s) === schema.nodes.task_list },
   outdent: { type: 'button', label: 'outdent', icon: icons.outdent, run: cmd(outdent), enabled: (s) => outdent(s) },
   indent: { type: 'button', label: 'indent', icon: icons.indent, run: cmd(indent), enabled: (s) => indent(s) },
   alignLeft: alignButton('left'),
@@ -121,10 +165,10 @@ export const toolbarItems: Record<string, ToolbarItem> = {
 
 export const DEFAULT_TOOLBAR = [
   'undo', 'redo', '|',
-  'blocks', '|',
-  'bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'highlight', '|',
-  'link', 'image', 'file', 'video', 'emoji', 'table', 'template', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'outdent', 'indent', '|',
-  'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '|',
+  'blocks', 'fontFamily', 'fontSize', '|',
+  'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'textColor', 'highlight', '|',
+  'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
+  'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineHeight', '|',
   'hr', 'clear', 'pasteText', 'a11y', '|',
   'source', 'fullscreen'
 ];
@@ -176,6 +220,7 @@ export function createToolbar(
     if (item.type === 'blocks') {
       const select = document.createElement('select');
       select.className = 'wds-select';
+      select.dataset.item = name;
       select.setAttribute('aria-label', t.blockType);
       select.title = t.blockType;
       for (const [value, key] of BLOCK_OPTIONS) {
@@ -197,6 +242,55 @@ export function createToolbar(
       updaters.push((state) => {
         select.value = currentBlock(state) ?? '';
         select.disabled = editor.isSourceMode() || editor.isReadOnly();
+      });
+      continue;
+    }
+
+    if (item.type === 'select') {
+      const select = document.createElement('select');
+      select.className = `wds-select wds-select-${name}`;
+      select.dataset.item = name;
+      const label = t[item.label];
+      select.setAttribute('aria-label', label);
+      select.title = label;
+      const base = document.createElement('option');
+      base.value = '';
+      base.textContent = t[item.defaultLabel];
+      select.append(base);
+      for (const { value, label: text } of item.options(editor)) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        if (item.preview === 'family') option.style.fontFamily = value;
+        select.append(option);
+      }
+      // Values that are not in the list (pasted content, another editor) are shown as they are
+      const extra = document.createElement('option');
+      extra.hidden = true;
+      select.append(extra);
+      const mixed = document.createElement('option');
+      mixed.value = '\u0000';
+      mixed.textContent = '—';
+      mixed.hidden = true;
+      select.append(mixed);
+      select.addEventListener('change', () => {
+        if (select.value !== '\u0000') item.apply(editor, select.value || null);
+        editor.focus();
+      });
+      group.append(select);
+      updaters.push((state) => {
+        const value = item.current(state);
+        if (value === undefined) select.value = '\u0000';
+        else if (value === null) select.value = '';
+        else {
+          const known = [...select.options].some((o) => o !== extra && o.value === value);
+          if (!known) {
+            extra.value = value;
+            extra.textContent = item.preview === 'family' ? value.split(',')[0].replace(/'/g, '') : value;
+          }
+          select.value = value;
+        }
+        select.disabled = editor.isSourceMode() || editor.isReadOnly() || (item.enabled ? !item.enabled(state) : false);
       });
       continue;
     }

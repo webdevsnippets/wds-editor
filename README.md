@@ -57,11 +57,12 @@ Examples: [React, Vue and Angular docs](https://webdevsnippets.com/wds-editor#fr
 
 Each link goes to the documentation with examples.
 
-- **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, paste and drop images; your server returns a simple JSON list. Ready server code for ASP.NET Core, PHP, Node.js and Python (Flask) in [`examples/`](examples).
+- **[Fonts and checklists](https://webdevsnippets.com/wds-editor#fonts-checklists)**: font, size and line spacing lists, subscript and superscript, special characters, checklists with checkboxes.
+- **[File manager](https://webdevsnippets.com/wds-editor#file-manager)**: browse, upload, create folders, rename, paste and drop images; your server returns a simple JSON list. Ready server code for ASP.NET Core, PHP, Node.js and Python (Flask) in [`examples/`](examples).
 - **[Image editor](https://webdevsnippets.com/wds-editor#image-editor)**: crop, rotate, flip, resize and convert to WebP in the browser; scale down large uploads automatically.
 - **[Accessibility check](https://webdevsnippets.com/wds-editor#accessibility)**: missing alt text, skipped headings, vague links, low contrast, with quick fixes.
 - **[Custom buttons and "/" menu entries](https://webdevsnippets.com/wds-editor#custom-buttons)**: add your own toolbar buttons and block shortcuts.
-- **[Tables, images and paste](https://webdevsnippets.com/wds-editor#tables-images)**: merge and split cells, image captions and resize, clean paste from Word and Google Docs.
+- **[Tables, images and paste](https://webdevsnippets.com/wds-editor#tables-images)**: merge and split cells, image captions and resize, clean paste from Word (lists included), Google Docs and Excel.
 - **[Markdown, code blocks and the "/" menu](https://webdevsnippets.com/wds-editor#markdown-code)**: Markdown import, export and paste, a code language picker with syntax colors, a selection toolbar.
 - **[Site styles](https://webdevsnippets.com/wds-editor#site-styles)**: load your Bootstrap, Tailwind or own CSS so the content looks like the published page.
 - **[Video, find and replace, autosave](https://webdevsnippets.com/wds-editor#video-find-autosave)**: YouTube and Vimeo embeds, `Ctrl+F`, drafts in localStorage.
@@ -93,3 +94,5 @@ Issues and pull requests are welcome.
 ## License
 
 MIT © [WebDevSnippets](https://webdevsnippets.com)
+
+The editor shows a small "Powered by WDS Editor" link in its status bar. It appears only in the editor, never in the HTML you publish.

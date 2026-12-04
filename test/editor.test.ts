@@ -84,12 +84,12 @@ describe('WDSEditor', () => {
     editor.destroy();
   });
 
-  it('shows branding by default and hides it with branding:false', () => {
+  it('always shows branding (branding:false is ignored since 1.6.0)', () => {
     const a = WDSEditor.init({ selector: '#c' });
     expect(a.root.querySelector('.wds-branding')?.getAttribute('href')).toBe('https://webdevsnippets.com/wds-editor');
     a.destroy();
-    const b = WDSEditor.init({ selector: '#c', branding: false });
-    expect(b.root.querySelector('.wds-branding')).toBeNull();
+    const b = WDSEditor.init({ selector: '#c', branding: false, wordCount: false });
+    expect(b.root.querySelector('.wds-branding')).not.toBeNull();
     b.destroy();
   });
 

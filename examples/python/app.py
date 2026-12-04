@@ -2,7 +2,10 @@
 
 Implements the JSON contract v1:
 
-    fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+    fileManager: {
+        listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete',
+        folderUrl: '/files/folder', renameUrl: '/files/rename'   # optional
+    }
 
 Run:  pip install -r requirements.txt  &&  python app.py   ->  http://localhost:5000
 Files are stored in ./uploads and served under /uploads.
@@ -94,10 +97,28 @@ def describe(path: Path, virtual: str) -> dict:
 
 def safe_name(original: str, ext: str) -> str:
     """'Yaz Kampanyası (1).JPG' -> 'yaz-kampanyasi-1.jpg'"""
-    base = re.sub(r"\.[^.]*$", "", original).replace("ı", "i").replace("İ", "I")
-    base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
-    base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:80]
+    base = safe_base(re.sub(r"\.[^.]*$", "", original))
     return f"{base or 'file'}.{ext}"
+
+
+def safe_base(text: str) -> str:
+    """'Yaz Kampanyası (1)' -> 'yaz-kampanyasi-1'; no dots, slashes or control characters survive. May be ''."""
+    base = text.replace("ı", "i").replace("İ", "I")
+    base = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:80].rstrip("-")
+
+
+def resolve_file_url(url: object) -> tuple[Path, str, str]:
+    """'/uploads/blog/a.jpg' -> (real folder, virtual folder, file name); same rules for delete and rename."""
+    url = url if isinstance(url, str) else ""
+    if not url.startswith(PUBLIC_URL + "/"):
+        raise ApiError(400, "Invalid url")
+    relative = unquote(re.split(r"[?#]", url[len(PUBLIC_URL) + 1:])[0])
+    directory, _, name = relative.rpartition("/")
+    if not name or name.startswith(".") or ext_of(name) not in ALLOWED:
+        raise ApiError(400, "Invalid url")
+    folder, virtual = resolve_folder(directory)
+    return folder, virtual, name
 
 
 def free_name(folder: Path, name: str) -> str:
@@ -168,19 +189,52 @@ def upload():
 @files.post("/delete")
 def delete():
     body = request.get_json(silent=True) or {}
-    url = body.get("url") if isinstance(body.get("url"), str) else ""
-    if not url.startswith(PUBLIC_URL + "/"):
-        raise ApiError(400, "Invalid url")
-    relative = unquote(re.split(r"[?#]", url[len(PUBLIC_URL) + 1:])[0])
-    directory, _, name = relative.rpartition("/")
-    if not name or name.startswith(".") or ext_of(name) not in ALLOWED:
-        raise ApiError(400, "Invalid url")
-    folder, _ = resolve_folder(directory)
+    folder, _, name = resolve_file_url(body.get("url"))
     target = folder / name
     if not target.is_file():
         raise ApiError(404, "File not found")
     target.unlink()
     return jsonify(ok=True)
+
+
+@files.post("/folder")
+def create_folder():
+    """{ path: '/blog', name: 'New folder' } -> { folder: { name, path } }"""
+    body = request.get_json(silent=True) or {}
+    name = safe_base(body.get("name") if isinstance(body.get("name"), str) else "")
+    if not name:
+        raise ApiError(400, "Invalid folder name")
+    parent, virtual = resolve_folder(body.get("path") if isinstance(body.get("path"), str) else "/")
+    parent.mkdir(parents=True, exist_ok=True)
+    try:
+        (parent / name).mkdir()  # FileExistsError for an existing folder or file
+    except FileExistsError:
+        raise ApiError(409, "A folder with this name already exists.") from None
+    return jsonify(folder={"name": name, "path": f"{'' if virtual == '/' else virtual}/{name}"})
+
+
+@files.post("/rename")
+def rename():
+    """{ url, name: 'beach' } -> { file }. The file always keeps its extension: 'beach.php' -> 'beach-php.jpg'."""
+    body = request.get_json(silent=True) or {}
+    folder, virtual, name = resolve_file_url(body.get("url"))
+    current = folder / name
+    if not current.is_file():
+        raise ApiError(404, "File not found")
+    ext = ext_of(name)
+    wanted = body.get("name").strip() if isinstance(body.get("name"), str) else ""
+    if ext_of(wanted) == ext:
+        wanted = wanted[: -(len(ext) + 1)]
+    base = safe_base(wanted)
+    if not base:
+        raise ApiError(400, "Invalid file name")
+    target = folder / f"{base}.{ext}"
+    if target.name != name:
+        # a case-only change (Photo.jpg -> photo.jpg) is the same file on case-insensitive disks
+        if target.name.lower() != name.lower() and target.exists():
+            raise ApiError(409, "A file with this name already exists.")
+        current.rename(target)
+    return jsonify(file=describe(target, virtual))
 
 
 def create_app() -> Flask:

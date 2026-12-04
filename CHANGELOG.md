@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.6.0 (2026-12-05)
+
+- Fonts: `fontFamily`, `fontSize` and `lineHeight` dropdowns in the default toolbar, with the `fontFamilies`,
+  `fontSizes` and `lineHeights` options for your own lists. Output: `<span style="font-family|font-size">` and
+  `line-height` on paragraphs and headings.
+- Subscript and superscript (`subscript`, `superscript` toolbar items, `Ctrl+,` / `Ctrl+.`).
+- Special characters picker (`charmap` toolbar item): punctuation, currency, math, arrows, accented letters, Greek
+  and symbols, with search and recently used.
+- Checklists (`taskList` toolbar item, "/" menu, type `[ ] ` or `[x] `): clickable checkboxes in the editor; the HTML
+  carries inline styles so it reads well on any site. Markdown task lists (`- [x]`) are read and written.
+- File manager: "New folder" and "Rename" with the new optional endpoints `folderUrl` and `renameUrl`. Renamed files
+  keep their extension (checked by the server). All four server examples (ASP.NET Core, PHP, Node.js, Python) have them.
+- Paste: Word list paragraphs become real nested lists; fonts, font sizes and line heights of the source document are
+  dropped (content copied from the editor keeps them). Excel tables paste as tables.
+- npm builds load the emoji and special character data only when the picker opens (the CDN file stays one file).
+- The "Powered by WDS Editor" link is always shown; the `branding` option is ignored. The editor stays free and MIT
+  licensed; the link is how it is paid for.
+- 25 new UI texts in all 11 languages.
+
 ## 1.5.0 (2026-12-04)
 
 - Image editor: crop (free or 1:1, 4:3, 3:2, 16:9, 3:4, 9:16), rotate, flip, resize and convert to WebP, JPEG or PNG

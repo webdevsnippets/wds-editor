@@ -127,8 +127,10 @@ export class FileManager {
     const uploadButton = el('button', 'wds-button wds-button-primary wds-fm-upload');
     uploadButton.type = 'button';
     uploadButton.innerHTML = `${icons.upload}<span>${escapeHtml(t.fmUpload)}</span>`;
+    const folderButton = iconButton(icons.newFolder, t.fmNewFolder);
     const tools = el('div', 'wds-fm-tools');
     tools.append(search, sort, viewButton);
+    if (this.api.canCreateFolder) tools.append(folderButton);
     if (this.api.canUpload) tools.append(uploadButton, fileInput);
     bar.append(crumbs, tools);
 
@@ -278,6 +280,14 @@ export class FileManager {
           });
         });
         meta.after(edit);
+      }
+
+      if (this.api.canRename) {
+        const rename = el('button', 'wds-button wds-fm-rename');
+        rename.type = 'button';
+        rename.innerHTML = `${icons.rename}<span>${escapeHtml(t.fmRename)}</span>`;
+        rename.addEventListener('click', () => startRename(file, name, rename));
+        details.append(rename);
       }
 
       if (this.api.canDelete) {
@@ -491,6 +501,101 @@ export class FileManager {
       }
     };
 
+    // ----- new folder / rename -----
+    /** A small inline form (name field, OK, cancel) that replaces `target` until it is done. */
+    const inlineForm = (target: HTMLElement, value: string, label: string, submitLabel: string, onSubmit: (name: string) => Promise<void>, hint?: string) => {
+      const form = el('form', 'wds-fm-inline');
+      const input = el('input', 'wds-input');
+      input.value = value;
+      input.setAttribute('aria-label', label);
+      input.placeholder = label;
+      const ok = el('button', 'wds-button wds-button-primary', submitLabel);
+      ok.type = 'submit';
+      const cancelButton = el('button', 'wds-button', t.cancel);
+      cancelButton.type = 'button';
+      const message = el('p', 'wds-fm-inline-error');
+      message.hidden = true;
+      message.setAttribute('role', 'alert');
+      form.append(input, ok, cancelButton, message);
+      if (hint) form.append(el('p', 'wds-hint', hint));
+      const finish = () => {
+        form.replaceWith(target);
+        if (target.isConnected) target.focus?.();
+      };
+      cancelButton.addEventListener('click', finish);
+      form.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish();
+        }
+        // Enter must not reach the details panel (which would insert the file)
+        if (e.key === 'Enter') e.stopPropagation();
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = input.value.trim();
+        if (!name) return input.focus();
+        ok.disabled = true;
+        message.hidden = true;
+        onSubmit(name)
+          .then(() => form.isConnected && form.remove())
+          .catch((error) => {
+            ok.disabled = false;
+            message.textContent = errorText(error, t);
+            message.hidden = false;
+            input.focus();
+          });
+      });
+      target.replaceWith(form);
+      input.focus();
+      input.select();
+      return form;
+    };
+
+    const createFolder = () => {
+      if (uploads.querySelector('.wds-fm-inline')) return;
+      const anchor = el('span');
+      uploads.prepend(anchor);
+      inlineForm(anchor, '', t.fmFolderName, t.fmCreate, async (name) => {
+        const folder = await this.api.createFolder(this.path, name);
+        if (closed) return;
+        folders = [...folders.filter((f) => f.path !== folder.path), folder].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        renderItems();
+        folderButton.focus();
+      });
+      // Cancel puts the anchor back; it is only a placeholder
+      const observer = new MutationObserver(() => {
+        if (anchor.isConnected) {
+          anchor.remove();
+          observer.disconnect();
+          folderButton.focus();
+        }
+      });
+      observer.observe(uploads, { childList: true });
+    };
+
+    const startRename = (file: FileItem, nameEl: HTMLElement, button: HTMLButtonElement) => {
+      const ext = /\.[a-z0-9]+$/i.exec(file.name)?.[0] ?? '';
+      button.disabled = true;
+      inlineForm(nameEl, ext ? file.name.slice(0, -ext.length) : file.name, t.fmNewName, t.save, async (name) => {
+        const item = await this.api.rename(file.url, name);
+        if (closed) return;
+        files = files.map((f) => (f.url === file.url ? { ...f, ...item } : f));
+        const renamed = files.find((f) => f.url === item.url) ?? item;
+        renderItems();
+        select(renamed);
+      }, t.fmRenameHint);
+      // Cancel restores the name; enable the button again
+      const observer = new MutationObserver(() => {
+        if (nameEl.isConnected) {
+          button.disabled = false;
+          observer.disconnect();
+        }
+      });
+      observer.observe(details, { childList: true, subtree: true });
+    };
+
     // ----- submit / close -----
     const submit = () => {
       if (!selected) return;
@@ -552,6 +657,7 @@ export class FileManager {
       }, 250);
     });
     uploadButton.addEventListener('click', () => fileInput.click());
+    folderButton.addEventListener('click', createFolder);
     fileInput.addEventListener('change', () => {
       if (fileInput.files?.length) upload(fileInput.files);
       fileInput.value = '';

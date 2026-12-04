@@ -2200,3 +2200,104 @@ select.wds-input {
     margin-inline-start: 0;
   }
 }
+
+/* ---------- 1.6.0: font dropdowns, checklist, character map, file manager folders / rename ---------- */
+
+.wds-select-fontFamily {
+  min-width: 0;
+  width: 150px;
+}
+
+.wds-select-fontSize {
+  min-width: 0;
+  width: 122px;
+}
+
+.wds-select-lineHeight {
+  min-width: 0;
+  width: 146px;
+}
+
+/* Checklists: the output carries inline styles for any site; the editor view uses these classes */
+.wds-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.wds-content li.wds-task-item {
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.wds-task-check {
+  flex: none;
+  user-select: none;
+}
+
+.wds-task-check input {
+  margin: 0;
+  width: 1em;
+  height: 1em;
+  accent-color: var(--wds-accent);
+  cursor: pointer;
+  vertical-align: -0.1em;
+}
+
+.wds-task-check input:disabled {
+  cursor: default;
+}
+
+.wds-task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.wds-charmap .wds-emoji {
+  font-family: inherit;
+  font-size: 18px;
+  color: var(--wds-text);
+}
+
+.wds-charmap .wds-emoji-tab {
+  font-size: 16px;
+  color: var(--wds-text);
+}
+
+.wds-fm-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.wds-fm-inline .wds-input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.wds-fm-inline .wds-hint,
+.wds-fm-inline-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.wds-fm-inline-error {
+  color: var(--wds-danger, #dc2626);
+}
+
+.wds-fm-rename {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  background: transparent;
+  margin-top: 12px;
+  padding: 0 10px;
+}
+
+.wds-fm-rename + .wds-fm-delete {
+  margin-top: 6px;
+}

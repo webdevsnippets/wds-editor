@@ -186,6 +186,14 @@ function block(node: PMNode): string {
       });
       return items.join(loose ? '\n\n' : '\n');
     }
+    case 'task_list': {
+      const items: string[] = [];
+      node.forEach((item) => {
+        const marker = `- [${item.attrs.checked ? 'x' : ' '}] `;
+        items.push(indentLines(blocks(item.content), '  ', marker));
+      });
+      return items.join('\n');
+    }
     case 'table':
       return table(node);
     case 'figure':

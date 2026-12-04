@@ -1,5 +1,6 @@
 // WDS Editor file manager endpoints for Node.js 18+ (no dependencies).
-// Implements the JSON contract v1: GET list, POST upload (multipart), POST delete (JSON).
+// Implements the JSON contract v1: GET list, POST upload (multipart), POST delete (JSON),
+// plus the optional POST folder and POST rename (JSON) endpoints.
 // Works as plain node:http handler, Express / Connect middleware or Vite dev-server middleware.
 //
 //   import { createFileHandler } from './wds-files.mjs';
@@ -25,7 +26,8 @@ const MIME = {
  * @param {object} options
  * @param {string} options.root        Folder that holds the files.
  * @param {string} [options.publicUrl] URL where that folder is served. Default "/uploads".
- * @param {string} [options.apiBase]   Prefix of the API routes. Default "/files" (/files/list, /files/upload, /files/delete).
+ * @param {string} [options.apiBase]   Prefix of the API routes. Default "/files"
+ *                                     (/files/list, /files/upload, /files/delete, /files/folder, /files/rename).
  * @param {boolean} [options.serveFiles] Also serve the files under publicUrl (handy without Express static). Default true.
  * @param {number} [options.maxSize]   Upload limit in bytes. Default 10 MB.
  * @param {string[]} [options.extensions] Allowed extensions (lower case, no dot).
@@ -109,13 +111,7 @@ export function createFileHandler(options) {
 
   async function remove(req, res) {
     const body = await readJson(req);
-    const url = typeof body.url === 'string' ? body.url : '';
-    if (!url.startsWith(publicUrl + '/')) throw httpError(400, 'Invalid url');
-    const relative = decodeURIComponent(url.slice(publicUrl.length + 1).split(/[?#]/)[0]);
-    const dir = path.posix.dirname('/' + relative);
-    const { full } = resolveFolder(dir);
-    const name = path.posix.basename(relative);
-    if (!name || name.startsWith('.')) throw httpError(400, 'Invalid url');
+    const { full, name } = resolveFileUrl(body.url);
     try {
       await fs.unlink(path.join(full, name));
     } catch (error) {
@@ -123,6 +119,67 @@ export function createFileHandler(options) {
       throw error;
     }
     json(res, 200, { ok: true });
+  }
+
+  /** Creates a folder: { path: "/blog", name: "New folder" } -> { folder: { name, path } } */
+  async function createFolder(req, res) {
+    const body = await readJson(req);
+    const name = safeBase(typeof body.name === 'string' ? body.name : '');
+    if (!name) throw httpError(400, 'Invalid folder name');
+    const { full, virtual } = resolveFolder(typeof body.path === 'string' ? body.path : '/');
+    await fs.mkdir(full, { recursive: true });
+    try {
+      await fs.mkdir(path.join(full, name)); // fails with EEXIST for an existing folder or file
+    } catch (error) {
+      if (error.code === 'EEXIST') throw httpError(409, 'A folder with this name already exists.');
+      throw error;
+    }
+    json(res, 200, { folder: { name, path: (virtual === '/' ? '' : virtual) + '/' + name } });
+  }
+
+  /** Renames a file: { url, name: "beach" } -> { file: {...} }. The original extension is always kept. */
+  async function rename(req, res) {
+    const body = await readJson(req);
+    const { full, virtual, name } = resolveFileUrl(body.url);
+    const ext = extOf(name);
+    if (!extensions.has(ext)) throw httpError(400, 'Invalid url');
+    const current = path.join(full, name);
+    const stat = await fs.stat(current).catch(() => null);
+    if (!stat?.isFile()) throw httpError(404, 'File not found');
+
+    // "beach.jpg" -> "beach", but "beach.php" stays "beach.php" and becomes "beach-php.jpg"
+    let wanted = typeof body.name === 'string' ? body.name.trim() : '';
+    if (extOf(wanted) === ext) wanted = wanted.slice(0, -(ext.length + 1));
+    const base = safeBase(wanted);
+    if (!base) throw httpError(400, 'Invalid file name');
+    const target = `${base}.${ext}`;
+
+    if (target !== name) {
+      // a case-only change (Photo.jpg -> photo.jpg) is the same file on case-insensitive disks
+      const exists = target.toLowerCase() !== name.toLowerCase() && (await fs.stat(path.join(full, target)).catch(() => null));
+      if (exists) throw httpError(409, 'A file with this name already exists.');
+      await fs.rename(current, path.join(full, target));
+    }
+    const info = await fs.stat(path.join(full, target));
+    json(res, 200, {
+      file: { url: fileUrl(virtual, target), name: target, size: info.size, type: MIME[ext].split(';')[0], modified: info.mtime.toISOString() }
+    });
+  }
+
+  /** "/uploads/blog/a.jpg" -> the real folder, its virtual path and the file name (same rules as delete). */
+  function resolveFileUrl(value) {
+    const url = typeof value === 'string' ? value : '';
+    if (!url.startsWith(publicUrl + '/')) throw httpError(400, 'Invalid url');
+    let relative;
+    try {
+      relative = decodeURIComponent(url.slice(publicUrl.length + 1).split(/[?#]/)[0]);
+    } catch {
+      throw httpError(400, 'Invalid url');
+    }
+    const { full, virtual } = resolveFolder(path.posix.dirname('/' + relative));
+    const name = path.posix.basename(relative);
+    if (!name || name.startsWith('.')) throw httpError(400, 'Invalid url');
+    return { full, virtual, name };
   }
 
   async function serve(pathname, res) {
@@ -150,11 +207,13 @@ export function createFileHandler(options) {
       if (serveFiles && req.method === 'GET' && route.startsWith(publicUrl + '/')) return await serve(route, res);
       const known =
         (req.method === 'GET' && route === `${apiBase}/list`) ||
-        (req.method === 'POST' && (route === `${apiBase}/upload` || route === `${apiBase}/delete`));
+        (req.method === 'POST' && ['upload', 'delete', 'folder', 'rename'].some((r) => route === `${apiBase}/${r}`));
       if (!known) return next ? next() : json(res, 404, { error: 'Not found' });
       if (!(await authorize(req))) throw httpError(403, 'Not allowed');
       if (route.endsWith('/list')) return await list(url, res);
       if (route.endsWith('/upload')) return await upload(req, res);
+      if (route.endsWith('/folder')) return await createFolder(req, res);
+      if (route.endsWith('/rename')) return await rename(req, res);
       return await remove(req, res);
     } catch (error) {
       const status = error.status || 500;
@@ -170,16 +229,20 @@ function extOf(name) {
 
 /** "Yaz Kampanyası (1).JPG" -> "yaz-kampanyasi-1.jpg" */
 function safeName(original, ext) {
-  const base = original
-    .replace(/\.[^.]*$/, '')
+  return `${safeBase(original.replace(/\.[^.]*$/, '')) || 'file'}.${ext}`;
+}
+
+/** "Yaz Kampanyası (1)" -> "yaz-kampanyasi-1"; no dots, slashes or control characters survive. May be "". */
+function safeBase(text) {
+  return String(text)
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/ı/g, 'i')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-  return `${base || 'file'}.${ext}`;
+    .slice(0, 80)
+    .replace(/-+$/, '');
 }
 
 async function freeName(dir, name) {

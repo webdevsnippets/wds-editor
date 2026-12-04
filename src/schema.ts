@@ -15,9 +15,31 @@ function readAlign(dom: HTMLElement): Align | null {
   return (ALIGNS as string[]).includes(value) && value !== 'left' ? (value as Align) : null;
 }
 
-function alignAttrs(align: unknown): Record<string, string> {
-  return align ? { style: `text-align: ${align}` } : {};
+/** Line heights as a plain number ("1.5") or a length ("24px", "1.5em", "150%"). */
+export function safeLineHeight(value: string | null | undefined): string | null {
+  const v = (value ?? '').trim().toLowerCase();
+  return /^(\d{1,2}(\.\d{1,3})?|\d{1,3}(\.\d{1,3})?(px|em|rem|%))$/.test(v) && parseFloat(v) > 0 ? v : null;
 }
+
+/** Font sizes with a unit: "18px", "12pt", "1.25rem", "1.2em", "120%". */
+export function safeFontSize(value: string | null | undefined): string | null {
+  const v = (value ?? '').trim().toLowerCase();
+  return /^\d{1,3}(\.\d{1,3})?(px|pt|em|rem|%)$/.test(v) && parseFloat(v) > 0 ? v : null;
+}
+
+/** Font stacks: names, commas, spaces, quotes and hyphens only; double quotes become single quotes. */
+export function safeFontFamily(value: string | null | undefined): string | null {
+  const v = (value ?? '').trim().replace(/"/g, "'").replace(/\s*,\s*/g, ', ');
+  return v && v.length <= 200 && /^[\p{L}\p{N} ,'_-]+$/u.test(v) ? v : null;
+}
+
+/** Block styles of paragraphs and headings: alignment and line height. */
+function blockAttrs(attrs: Attrs): Record<string, string> {
+  const style = [attrs.align ? `text-align: ${attrs.align}` : '', attrs.lineHeight ? `line-height: ${attrs.lineHeight}` : ''].filter(Boolean).join('; ');
+  return style ? { style } : {};
+}
+
+const readLineHeight = (dom: HTMLElement) => safeLineHeight(dom.style.lineHeight);
 
 /** Inline styles keep alignment working on any site without extra CSS classes. */
 export const IMAGE_ALIGN_STYLE: Record<ImageAlign, string> = {
@@ -80,28 +102,34 @@ function readSize(value: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/** <ul> whose items all start with a checkbox (Markdown task lists, GitHub). */
+function isGithubTaskList(ul: HTMLElement): boolean {
+  const items = [...ul.children].filter((c) => c.tagName === 'LI');
+  return items.length > 0 && items.every((li) => li.querySelector(':scope > input[type="checkbox"], :scope > p:first-child > input[type="checkbox"]:first-child'));
+}
+
 const nodes: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
 
   paragraph: {
     content: 'inline*',
     group: 'block',
-    attrs: { align: { default: null } },
-    parseDOM: [{ tag: 'p', getAttrs: (dom) => ({ align: readAlign(dom as HTMLElement) }) }],
-    toDOM: (node): DOMOutputSpec => ['p', alignAttrs(node.attrs.align), 0]
+    attrs: { align: { default: null }, lineHeight: { default: null } },
+    parseDOM: [{ tag: 'p', getAttrs: (dom) => ({ align: readAlign(dom as HTMLElement), lineHeight: readLineHeight(dom as HTMLElement) }) }],
+    toDOM: (node): DOMOutputSpec => ['p', blockAttrs(node.attrs), 0]
   },
 
   heading: {
     content: 'inline*',
     group: 'block',
     defining: true,
-    attrs: { level: { default: 2 }, align: { default: null } },
+    attrs: { level: { default: 2 }, align: { default: null }, lineHeight: { default: null } },
     parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
       tag: `h${level}`,
       // h5/h6 are folded into h4 so pasted content stays inside the supported range
-      getAttrs: (dom: HTMLElement): Attrs => ({ level: Math.min(level, 4), align: readAlign(dom) })
+      getAttrs: (dom: HTMLElement): Attrs => ({ level: Math.min(level, 4), align: readAlign(dom), lineHeight: readLineHeight(dom) })
     })),
-    toDOM: (node): DOMOutputSpec => [`h${node.attrs.level}`, alignAttrs(node.attrs.align), 0]
+    toDOM: (node): DOMOutputSpec => [`h${node.attrs.level}`, blockAttrs(node.attrs), 0]
   },
 
   blockquote: {
@@ -139,6 +167,46 @@ const nodes: Record<string, NodeSpec> = {
     toDOM: (node): DOMOutputSpec => [
       'pre',
       ['code', node.attrs.language ? { class: `language-${node.attrs.language}` } : {}, 0]
+    ]
+  },
+
+  /**
+   * Checklist: <ul data-type="taskList"> with a checkbox per item. Inline styles keep it readable on sites
+   * without extra CSS; GitHub-style lists (<li><input type="checkbox"> text) from Markdown are read too.
+   */
+  task_list: {
+    content: 'task_item+',
+    group: 'block',
+    parseDOM: [
+      { tag: 'ul[data-type="taskList"]', priority: 60 },
+      { tag: 'ul.wds-checklist', priority: 60 },
+      { tag: 'ul', priority: 55, getAttrs: (dom) => (isGithubTaskList(dom as HTMLElement) ? null : false) }
+    ],
+    toDOM: (): DOMOutputSpec => ['ul', { class: 'wds-checklist', 'data-type': 'taskList', style: 'list-style: none; padding-left: 0' }, 0]
+  },
+
+  task_item: {
+    content: 'paragraph block*',
+    defining: true,
+    attrs: { checked: { default: false } },
+    parseDOM: [
+      {
+        tag: 'li',
+        context: 'task_list/',
+        priority: 60,
+        getAttrs: (dom) => {
+          const el = dom as HTMLElement;
+          const box = el.querySelector<HTMLInputElement>(':scope > input[type="checkbox"], :scope > label > input[type="checkbox"]');
+          return { checked: el.getAttribute('data-checked') === 'true' || !!box?.hasAttribute('checked') || !!box?.checked };
+        },
+        contentElement: (dom) => (dom as HTMLElement).querySelector<HTMLElement>(':scope > div') ?? (dom as HTMLElement)
+      }
+    ],
+    toDOM: (node): DOMOutputSpec => [
+      'li',
+      { 'data-checked': String(!!node.attrs.checked), style: 'display: flex; gap: 0.5em; align-items: baseline' },
+      ['input', { type: 'checkbox', disabled: '', ...(node.attrs.checked ? { checked: '' } : {}), style: 'margin: 0' }],
+      ['div', { style: 'flex: 1; min-width: 0' }, 0]
     ]
   },
 
@@ -267,6 +335,7 @@ const marks: Record<string, MarkSpec> = {
     parseDOM: [
       {
         tag: 'span',
+        consuming: false,
         getAttrs: (dom) => {
           const color = textColorFromCss((dom as HTMLElement).style.color);
           return color ? { color } : false;
@@ -281,6 +350,46 @@ const marks: Record<string, MarkSpec> = {
       }
     ],
     toDOM: (mark): DOMOutputSpec => ['span', { style: `color: ${mark.attrs.color}` }, 0]
+  },
+
+  /** <span style="font-family: …">. Only span styles are read (see cleanPastedHtml for pasted documents). */
+  fontFamily: {
+    attrs: { family: {} },
+    parseDOM: [
+      {
+        tag: 'span',
+        consuming: false,
+        getAttrs: (dom) => {
+          const family = safeFontFamily((dom as HTMLElement).style.fontFamily);
+          return family ? { family } : false;
+        }
+      },
+      {
+        tag: 'font[face]',
+        consuming: false,
+        getAttrs: (dom) => {
+          const family = safeFontFamily((dom as HTMLElement).getAttribute('face'));
+          return family ? { family } : false;
+        }
+      }
+    ],
+    toDOM: (mark): DOMOutputSpec => ['span', { style: `font-family: ${mark.attrs.family}` }, 0]
+  },
+
+  /** <span style="font-size: 18px">. */
+  fontSize: {
+    attrs: { size: {} },
+    parseDOM: [
+      {
+        tag: 'span',
+        consuming: false,
+        getAttrs: (dom) => {
+          const size = safeFontSize((dom as HTMLElement).style.fontSize);
+          return size ? { size } : false;
+        }
+      }
+    ],
+    toDOM: (mark): DOMOutputSpec => ['span', { style: `font-size: ${mark.attrs.size}` }, 0]
   },
 
   /** <mark style="background-color: #rrggbb">. */
@@ -307,6 +416,18 @@ const marks: Record<string, MarkSpec> = {
       }
     ],
     toDOM: (mark): DOMOutputSpec => ['mark', { style: `background-color: ${normalizeColor(mark.attrs.color) ?? '#fef08a'}` }, 0]
+  },
+
+  subscript: {
+    excludes: 'superscript',
+    parseDOM: [{ tag: 'sub' }, { style: 'vertical-align=sub' }],
+    toDOM: (): DOMOutputSpec => ['sub', 0]
+  },
+
+  superscript: {
+    excludes: 'subscript',
+    parseDOM: [{ tag: 'sup' }, { style: 'vertical-align=super' }],
+    toDOM: (): DOMOutputSpec => ['sup', 0]
   },
 
   code: {

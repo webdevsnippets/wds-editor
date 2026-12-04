@@ -4,12 +4,13 @@ import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { undo, redo } from 'prosemirror-history';
 import { splitListItem } from 'prosemirror-schema-list';
 import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
+import { findWrapping } from 'prosemirror-transform';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import type { Command } from 'prosemirror-state';
 import { schema } from './schema';
 import { toggle, indent, outdent } from './commands';
 
-/** Markdown-style shortcuts: "# " heading, "> " quote, "- " / "1. " lists, "```" code block, "---" rule. */
+/** Markdown-style shortcuts: "# " heading, "> " quote, "- " / "1. " lists, "[ ] " checklist, "```" code block, "---" rule. */
 export function markdownShortcuts(): Plugin {
   const n = schema.nodes;
   return inputRules({
@@ -23,6 +24,15 @@ export function markdownShortcuts(): Plugin {
         (match) => ({ order: +match[1] }),
         (match, node) => node.childCount + node.attrs.order === +match[1]
       ),
+      // "[ ] " / "[x] " starts a checklist
+      new InputRule(/^\[([ xX]?)\]\s$/, (state, match, start, end) => {
+        const tr = state.tr.delete(start, end);
+        const range = tr.doc.resolve(start).blockRange();
+        const wrapping = range && findWrapping(range, n.task_list);
+        if (!range || !wrapping) return null;
+        wrapping[wrapping.length - 1] = { type: n.task_item, attrs: { checked: /x/i.test(match[1]) } };
+        return tr.wrap(range, wrapping);
+      }),
       textblockTypeInputRule(/^```$/, n.code_block),
       new InputRule(/^(?:---|\*\*\*|___)$/, (state, _match, start, end) => {
         const $start = state.doc.resolve(start);
@@ -48,11 +58,13 @@ export function editorKeymap(actions: { link: Command }): Plugin {
     'Mod-i': toggle('em'),
     'Mod-u': toggle('underline'),
     'Mod-Shift-x': toggle('strike'),
+    'Mod-,': toggle('subscript'),
+    'Mod-.': toggle('superscript'),
     'Mod-e': toggle('code'),
     'Mod-k': actions.link,
     'Shift-Enter': hardBreak,
     'Mod-Enter': hardBreak,
-    Enter: splitListItem(schema.nodes.list_item),
+    Enter: chainCommands(splitListItem(schema.nodes.list_item), splitListItem(schema.nodes.task_item, { checked: false })),
     Tab: chainCommands(codeTab, indent),
     'Shift-Tab': outdent
   });

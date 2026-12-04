@@ -271,18 +271,18 @@ export function showColorPicker(
 
 const RECENT_KEY = 'wds-editor:emoji-recent';
 
-function recentEmoji(): string[] {
+function recentEmoji(key = RECENT_KEY): string[] {
   try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    const list = JSON.parse(localStorage.getItem(key) ?? '[]');
     return Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string').slice(0, 24) : [];
   } catch {
     return [];
   }
 }
 
-function rememberEmoji(emoji: string): void {
+function rememberEmoji(emoji: string, key = RECENT_KEY): void {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([emoji, ...recentEmoji().filter((e) => e !== emoji)].slice(0, 24)));
+    localStorage.setItem(key, JSON.stringify([emoji, ...recentEmoji(key).filter((e) => e !== emoji)].slice(0, 24)));
   } catch {
     /* storage blocked */
   }
@@ -300,9 +300,15 @@ export function showEmojiPicker(
     categories: Array<{ id: string; label: string; icon: string; items: Array<{ emoji: string; keywords: string }> }>;
     search: (query: string) => Array<{ emoji: string; keywords: string }>;
     onPick: (emoji: string) => void;
+    /** localStorage key of the recently used list (the character map keeps its own). */
+    recentKey?: string;
+    /** Tooltips show all keywords (character names) instead of the first one. */
+    fullNames?: boolean;
+    /** Extra class, e.g. for the character map. */
+    className?: string;
   }
 ): void {
-  const { popup, place, close } = createPopup(anchor, host, 'wds-emoji-picker');
+  const { popup, place, close } = createPopup(anchor, host, `wds-emoji-picker${options.className ? ' ' + options.className : ''}`);
   popup.setAttribute('role', 'dialog');
   popup.setAttribute('aria-label', options.label);
 
@@ -312,7 +318,7 @@ export function showEmojiPicker(
   input.placeholder = options.searchLabel;
   input.setAttribute('aria-label', options.searchLabel);
 
-  const recent = recentEmoji();
+  const recent = recentEmoji(options.recentKey);
   const tabs = [
     ...(recent.length ? [{ id: 'recent', label: options.recentLabel, icon: '🕘', items: recent.map((emoji) => ({ emoji, keywords: '' })) }] : []),
     ...options.categories
@@ -328,7 +334,7 @@ export function showEmojiPicker(
   empty.hidden = true;
 
   const pick = (emoji: string) => {
-    rememberEmoji(emoji);
+    rememberEmoji(emoji, options.recentKey);
     close();
     options.onPick(emoji);
   };
@@ -340,7 +346,7 @@ export function showEmojiPicker(
         button.type = 'button';
         button.className = 'wds-emoji';
         button.textContent = item.emoji;
-        const name = item.keywords.split(' ')[0];
+        const name = options.fullNames ? item.keywords : item.keywords.split(' ')[0];
         if (name) {
           button.title = name;
           button.setAttribute('aria-label', name);

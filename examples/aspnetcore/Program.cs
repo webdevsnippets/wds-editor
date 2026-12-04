@@ -1,6 +1,9 @@
 // WDS Editor file manager endpoints for ASP.NET Core (minimal API, .NET 8+).
 // Implements the JSON contract v1:
-//   fileManager: { listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete' }
+//   fileManager: {
+//     listUrl: '/files/list', uploadUrl: '/files/upload', deleteUrl: '/files/delete',
+//     folderUrl: '/files/folder', renameUrl: '/files/rename'   // optional
+//   }
 // Files are stored in wwwroot/uploads and served by UseStaticFiles.
 //
 // IMPORTANT: protect the group with .RequireAuthorization() (and antiforgery when you use cookies)
@@ -82,16 +85,53 @@ files.MapPost("/upload", async (HttpRequest request) =>
 
 files.MapPost("/delete", (DeleteRequest body) =>
 {
-    var url = body.Url ?? "";
-    if (!url.StartsWith(PublicUrl + "/", StringComparison.Ordinal)) return Error(400, "Invalid url");
-    var relative = Uri.UnescapeDataString(url[(PublicUrl.Length + 1)..].Split('?', '#')[0]);
-    var name = Path.GetFileName(relative);
-    if (name.Length == 0 || name.StartsWith('.') || !allowed.ContainsKey(Path.GetExtension(name))) return Error(400, "Invalid url");
-    if (!TryResolve(Path.GetDirectoryName("/" + relative)?.Replace('\\', '/'), out var dir, out _)) return Error(400, "Invalid url");
+    if (!TryResolveUrl(body.Url, out var dir, out _, out var name)) return Error(400, "Invalid url");
     var full = Path.Combine(dir, name);
     if (!File.Exists(full)) return Error(404, "File not found");
     File.Delete(full);
     return Results.Json(new { ok = true });
+});
+
+// { path: "/blog", name: "New folder" } -> { folder: { name, path } }
+files.MapPost("/folder", (FolderRequest body) =>
+{
+    var name = SafeBase(body.Name ?? "");
+    if (name.Length == 0) return Error(400, "Invalid folder name");
+    if (!TryResolve(body.Path, out var dir, out var virtualPath)) return Error(400, "Invalid path");
+    var full = Path.Combine(dir, name);
+    if (Directory.Exists(full) || File.Exists(full)) return Error(409, "A folder with this name already exists.");
+    Directory.CreateDirectory(full);
+    return Results.Json(new { folder = new { name, path = (virtualPath == "/" ? "" : virtualPath) + "/" + name } });
+});
+
+// { url, name: "beach" } -> { file }. The file always keeps its extension: "beach.php" on a JPG becomes "beach-php.jpg".
+files.MapPost("/rename", (RenameRequest body) =>
+{
+    if (!TryResolveUrl(body.Url, out var dir, out var virtualPath, out var name)) return Error(400, "Invalid url");
+    var current = Path.Combine(dir, name);
+    if (!File.Exists(current)) return Error(404, "File not found");
+    var ext = Path.GetExtension(name).ToLowerInvariant();
+    var wanted = (body.Name ?? "").Trim();
+    if (Path.GetExtension(wanted).Equals(ext, StringComparison.OrdinalIgnoreCase)) wanted = wanted[..^ext.Length];
+    var stem = SafeBase(wanted);
+    if (stem.Length == 0) return Error(400, "Invalid file name");
+    var target = stem + ext;
+    if (target != name)
+    {
+        // a case-only change (Photo.jpg -> photo.jpg) is the same file on case-insensitive disks
+        var clash = !target.Equals(name, StringComparison.OrdinalIgnoreCase)
+            && (File.Exists(Path.Combine(dir, target)) || Directory.Exists(Path.Combine(dir, target)));
+        if (clash) return Error(409, "A file with this name already exists.");
+        try
+        {
+            File.Move(current, Path.Combine(dir, target)); // never overwrites
+        }
+        catch (IOException)
+        {
+            return Error(409, "A file with this name already exists.");
+        }
+    }
+    return Results.Json(new { file = Describe(new FileInfo(Path.Combine(dir, target)), virtualPath) });
 });
 
 app.Run();
@@ -107,6 +147,18 @@ bool TryResolve(string? virtualPath, out string full, out string clean)
     return full == root || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }
 
+// "/uploads/blog/a.jpg" -> real folder, virtual folder and file name (same rules for delete and rename).
+bool TryResolveUrl(string? url, out string dir, out string virtualPath, out string name)
+{
+    dir = virtualPath = name = "";
+    url ??= "";
+    if (!url.StartsWith(PublicUrl + "/", StringComparison.Ordinal)) return false;
+    var relative = Uri.UnescapeDataString(url[(PublicUrl.Length + 1)..].Split('?', '#')[0]);
+    name = Path.GetFileName(relative);
+    if (name.Length == 0 || name.StartsWith('.') || !allowed.ContainsKey(Path.GetExtension(name))) return false;
+    return TryResolve(Path.GetDirectoryName("/" + relative)?.Replace('\\', '/'), out dir, out virtualPath);
+}
+
 object Describe(FileInfo f, string virtualPath) => new
 {
     url = $"{PublicUrl}{(virtualPath == "/" ? "" : virtualPath)}/{Uri.EscapeDataString(f.Name)}",
@@ -119,11 +171,17 @@ object Describe(FileInfo f, string virtualPath) => new
 // "Yaz Kampanyası (1).JPG" -> "yaz-kampanyasi-1.jpg"
 static string SafeName(string original, string ext)
 {
-    var name = Path.GetFileNameWithoutExtension(original).Replace('ı', 'i').Replace('İ', 'I').Normalize(NormalizationForm.FormD);
+    var slug = SafeBase(Path.GetFileNameWithoutExtension(original));
+    return (slug.Length == 0 ? "file" : slug) + ext;
+}
+
+// "Yaz Kampanyası (1)" -> "yaz-kampanyasi-1"; no dots, slashes or control characters survive. May be "".
+static string SafeBase(string text)
+{
+    var name = text.Replace('ı', 'i').Replace('İ', 'I').Normalize(NormalizationForm.FormD);
     var ascii = new string(name.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
     var slug = Regex.Replace(ascii.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-    if (slug.Length == 0) slug = "file";
-    return (slug.Length > 80 ? slug[..80] : slug) + ext;
+    return (slug.Length > 80 ? slug[..80] : slug).TrimEnd('-');
 }
 
 static string FreeName(string dir, string name)
@@ -141,3 +199,5 @@ static string FreeName(string dir, string name)
 static IResult Error(int status, string message) => Results.Json(new { error = message }, statusCode: status);
 
 record DeleteRequest(string? Url);
+record FolderRequest(string? Path, string? Name);
+record RenameRequest(string? Url, string? Name);

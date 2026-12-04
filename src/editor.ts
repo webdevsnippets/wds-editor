@@ -17,7 +17,6 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { keymap } from 'prosemirror-keymap';
 import { ImageView, FigureView, type ImageViewHooks } from './ui/imageview';
 import { showMenu, showTablePicker, showColorPicker, showEmojiPicker, closeMenus, type MenuEntry } from './ui/menu';
-import { EMOJI_CATEGORIES, emojiData, searchEmoji } from './emoji-data';
 import { openTemplateDialog, type Template } from './ui/templates';
 import { normalizeShortcodes, shortcodePlugin, convertDocument, ShortcodeView, type ShortcodeDefinition } from './shortcode';
 import { resolveMessages, resolveLanguage, isRtl, addLanguage, format, type Messages } from './i18n';
@@ -40,8 +39,10 @@ import { openImageEditor } from './ui/imageeditor';
 import { checkAccessibility, type A11yIssue } from './a11y';
 import { openA11yPanel } from './ui/a11ypanel';
 import { toggleHeaderRow as toggleHeaderRowCommand } from 'prosemirror-tables';
+import { TaskItemView } from './ui/taskview';
+import { normalizeFontOptions, DEFAULT_FONT_SIZES, DEFAULT_FONT_FAMILIES, DEFAULT_LINE_HEIGHTS, type FontOption } from './fonts';
 
-export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue };
+export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue, FontOption };
 
 /** An entry of the "/" menu added with the slashItems option or editor.addSlashItem(). */
 export interface CustomSlashItem {
@@ -75,11 +76,20 @@ export interface WDSEditorOptions {
   theme?: Theme;
   /** "default", a space separated string ("bold italic | link") or an array of item names. "|" groups items. */
   toolbar?: 'default' | string | string[] | false;
-  /** Show the "Powered by WDS Editor" link in the status bar. Default true. */
+  /**
+   * @deprecated Since 1.6.0 the "Powered by WDS Editor" link is always shown; this option is ignored.
+   * The editor is free, and the small link in the status bar is how it is paid for.
+   */
   branding?: boolean;
   /** Show the word / character counter. Default true. */
   wordCount?: boolean;
   readOnly?: boolean;
+  /** Font size list: CSS sizes ("18px", "1.25rem") or { value, label }. Default 12px – 48px. */
+  fontSizes?: Array<string | FontOption>;
+  /** Font list: font stacks ("Georgia, serif") or { value, label }. Default: 9 fonts that need no web font. */
+  fontFamilies?: Array<string | FontOption>;
+  /** Line spacing list: numbers ("1.5") or lengths, or { value, label }. Default 1, 1.15, 1.5, 1.75, 2. */
+  lineHeights?: Array<string | FontOption>;
   /** Color palettes: hex colors or {color, name}. Defaults: 10 text colors, 6 highlight colors. */
   colors?: { text?: Array<string | Swatch>; highlight?: Array<string | Swatch> };
   /**
@@ -357,6 +367,7 @@ export class WDSEditor {
         image: (node, view, getPos) => new ImageView(node, view, getPos, imageHooks),
         figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks),
         video: (node) => new VideoView(node, () => this.openVideoDialog()),
+        task_item: (node, view, getPos) => new TaskItemView(node, view, getPos, this.t.taskDone),
         shortcode: (node) => new ShortcodeView(node, () => this.openShortcodeDialog(), this.t.shortcodeEdit),
         code_block: (node, view, getPos) => new CodeBlockView(node, view, getPos, codeLanguages, { language: this.t.codeLanguage, plain: this.t.codePlain })
       },
@@ -401,7 +412,7 @@ export class WDSEditor {
       this.counter.setAttribute('aria-live', 'off');
       status.append(this.counter);
     }
-    if (options.branding !== false) {
+    {
       const brand = document.createElement('a');
       brand.className = 'wds-branding';
       brand.href = 'https://webdevsnippets.com/wds-editor';
@@ -1041,11 +1052,65 @@ export class WDSEditor {
     this.dispatch(tr.scrollIntoView());
   }
 
+  // ---------- fonts ----------
+
+  private fontLists: Partial<Record<'size' | 'family' | 'lineHeight', Array<Required<FontOption>>>> = {};
+
+  /** The font size, font or line spacing list of the toolbar (fontSizes, fontFamilies, lineHeights options). */
+  fontOptions(kind: 'size' | 'family' | 'lineHeight'): Array<Required<FontOption>> {
+    if (!this.fontLists[kind]) {
+      const o = this.options;
+      this.fontLists[kind] =
+        kind === 'size'
+          ? normalizeFontOptions(o.fontSizes, DEFAULT_FONT_SIZES, 'size')
+          : kind === 'family'
+            ? normalizeFontOptions(o.fontFamilies, DEFAULT_FONT_FAMILIES, 'family')
+            : normalizeFontOptions(o.lineHeights, DEFAULT_LINE_HEIGHTS, 'lineHeight');
+    }
+    return this.fontLists[kind]!;
+  }
+
+  // ---------- special characters ----------
+
+  /** Opens the special character picker (dashes, quotes, currency, math, arrows, accented letters, Greek, symbols). */
+  openCharacterMap(anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode) return;
+    const t = this.t;
+    void import('./charmap').then(({ CHAR_CATEGORIES, charData, searchChars }) => {
+      if (this.destroyed) return;
+      const data = charData();
+      const icon: Record<string, string> = { typography: '“', currency: '€', math: '±', arrows: '→', latin: 'é', greek: 'Ω', symbols: '©' };
+      const labels: Record<string, string> = {
+        typography: t.charTypography, currency: t.charCurrency, math: t.charMath, arrows: t.charArrows,
+        latin: t.charLatin, greek: t.charGreek, symbols: t.charSymbols
+      };
+      showEmojiPicker(anchor, this.root, {
+        label: t.charmap,
+        searchLabel: t.charSearch,
+        recentLabel: t.emojiRecent,
+        noResults: t.noMatches,
+        recentKey: 'wds-editor:char-recent',
+        className: 'wds-charmap',
+        fullNames: true,
+        categories: CHAR_CATEGORIES.map((id) => ({ id, label: labels[id], icon: icon[id], items: data[id] })),
+        search: (q) => searchChars(q),
+        onPick: (char) => {
+          this.dispatch(this.view.state.tr.insertText(char).scrollIntoView());
+          this.view.focus();
+        }
+      });
+    });
+  }
+
   // ---------- emoji ----------
 
   /** Opens the emoji picker under a toolbar button (or another element). */
   openEmojiPicker(anchor: HTMLElement): void {
     if (this.readOnly || this.sourceMode) return;
+    void import('./emoji-data').then((module) => !this.destroyed && this.showEmoji(anchor, module));
+  }
+
+  private showEmoji(anchor: HTMLElement, { EMOJI_CATEGORIES, emojiData, searchEmoji }: typeof import('./emoji-data')): void {
     const t = this.t;
     const data = emojiData();
     const icon: Record<string, string> = { smileys: '😀', people: '👋', animals: '🐶', food: '🍔', travel: '✈️', activities: '⚽', objects: '💡', symbols: '❤️' };
@@ -1243,6 +1308,7 @@ export class WDSEditor {
       { id: 'heading4', label: t.heading4, icon: badge('H4'), keywords: 'h4', run: () => this.exec(setBlock('heading4')) },
       { id: 'bulletList', label: t.bulletList, icon: icons.bulletList, keywords: 'ul bullet list', run: () => this.exec(toggleList(schema.nodes.bullet_list)) },
       { id: 'orderedList', label: t.orderedList, icon: icons.orderedList, keywords: 'ol numbered list', run: () => this.exec(toggleList(schema.nodes.ordered_list)) },
+      { id: 'taskList', label: t.taskList, icon: icons.taskList, keywords: 'todo task check checklist', run: () => this.exec(toggleList(schema.nodes.task_list)) },
       { id: 'blockquote', label: t.blockquote, icon: icons.blockquote, keywords: 'quote', run: () => this.exec(toggleBlockquote()) },
       { id: 'codeBlock', label: t.codeBlock, icon: icons.code, keywords: 'code pre', run: () => this.exec(setBlock('codeBlock')) },
       { id: 'table', label: t.table, icon: icons.table, keywords: 'table grid', run: () => this.exec(insertTable(3, 3)) },

@@ -43,7 +43,7 @@ export function tidyStyle(style: string): string {
 
 export function isEmptyDoc(doc: PMNode): boolean {
   const first = doc.firstChild;
-  return doc.childCount === 1 && !!first && first.type === schema.nodes.paragraph && first.content.size === 0 && !first.attrs.align;
+  return doc.childCount === 1 && !!first && first.type === schema.nodes.paragraph && first.content.size === 0 && !first.attrs.align && !first.attrs.lineHeight;
 }
 
 /** Always opened on their own line with indented children. */
