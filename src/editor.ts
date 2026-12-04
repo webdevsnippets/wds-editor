@@ -17,7 +17,7 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { keymap } from 'prosemirror-keymap';
 import { ImageView, FigureView, type ImageViewHooks } from './ui/imageview';
 import { showMenu, showTablePicker, showColorPicker, closeMenus, type MenuEntry } from './ui/menu';
-import { resolveMessages, addLanguage, format, type Messages } from './i18n';
+import { resolveMessages, resolveLanguage, isRtl, addLanguage, format, type Messages } from './i18n';
 import { cleanPastedHtml, normalizeLinkInput, safeUrl } from './sanitize';
 import { openDialog } from './ui/dialog';
 import { FileApi, isImage, type FileItem, type FileManagerOptions } from './filemanager/api';
@@ -37,8 +37,13 @@ export interface WDSEditorOptions {
   /** Initial HTML. Defaults to the textarea value / container content. */
   content?: string;
   placeholder?: string;
-  /** "en", "tr", any language added with WDSEditor.addLanguage, or a messages object. Defaults to the browser language. */
+  /**
+   * "en", "tr", a language file loaded from dist/lang (de, fr, es, pt, it, ru, zh, ja, ar),
+   * any language added with WDSEditor.addLanguage, or a messages object. Defaults to the browser language.
+   */
   language?: string | Partial<Messages>;
+  /** Text direction of the editor. "auto" (default): right-to-left for Arabic and other RTL languages, otherwise inherited from the page. */
+  dir?: 'ltr' | 'rtl' | 'auto';
   theme?: Theme;
   /** "default", a space separated string ("bold italic | link") or an array of item names. "|" groups items. */
   toolbar?: 'default' | string | string[] | false;
@@ -144,6 +149,15 @@ export class WDSEditor {
     this.root = document.createElement('div');
     this.root.className = 'wds-editor';
     this.root.dataset.theme = options.theme ?? 'light';
+    if (typeof options.language !== 'object') {
+      const code = resolveLanguage(options.language);
+      this.root.lang = code;
+      const dir = options.dir ?? 'auto';
+      if (dir === 'rtl' || (dir === 'auto' && isRtl(code))) this.root.dir = 'rtl';
+      else if (dir === 'ltr') this.root.dir = 'ltr';
+    } else if (options.dir && options.dir !== 'auto') {
+      this.root.dir = options.dir;
+    }
     // Dialogs are appended to the root so they inherit the theme variables
     this.fileManager = options.fileManager?.listUrl ? new FileManager(this.root, new FileApi(options.fileManager), this.t) : null;
 
@@ -160,6 +174,7 @@ export class WDSEditor {
     this.sourceArea = document.createElement('textarea');
     this.sourceArea.className = 'wds-source';
     this.sourceArea.spellcheck = false;
+    this.sourceArea.dir = 'ltr'; // HTML code reads left to right in every language
     this.sourceArea.hidden = true;
     this.sourceArea.setAttribute('aria-label', this.t.sourceLabel);
 

@@ -1,3 +1,6 @@
+
+/** True when the element is laid out right to left (dir="rtl" on the editor or the page). */
+export const isRtlElement = (el: Element) => getComputedStyle(el).direction === 'rtl';
 /**
  * Small dropdown anchored to a toolbar button. It lives inside the editor root (theme variables
  * apply), closes on Escape / outside click / item choice and gives focus back to the button's editor.
@@ -30,7 +33,9 @@ function createPopup(anchor: HTMLElement, host: HTMLElement, className: string, 
     popup.style.maxHeight = '';
     const w = popup.offsetWidth;
     const h = popup.offsetHeight;
-    popup.style.left = `${Math.max(4, Math.min(a.left, window.innerWidth - w - 4))}px`;
+    // Right-to-left editors open the menu from the button's right edge
+    const start = isRtlElement(host) ? a.right - w : a.left;
+    popup.style.left = `${Math.max(4, Math.min(start, window.innerWidth - w - 4))}px`;
     const below = window.innerHeight - a.bottom - 8;
     const above = a.top - 8;
     if (h <= below || below >= above) {
@@ -178,7 +183,8 @@ export function showTablePicker(
     }
   }
   grid.addEventListener('keydown', (e) => {
-    const moves: Record<string, [number, number]> = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+    const step = isRtlElement(grid) ? -1 : 1; // the grid flows from the right in RTL
+    const moves: Record<string, [number, number]> = { ArrowRight: [0, step], ArrowLeft: [0, -step], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
     if (moves[e.key]) {
       e.preventDefault();
       rows = Math.min(ROWS, Math.max(1, rows + moves[e.key][0]));
@@ -247,8 +253,10 @@ export function showColorPicker(
     if (index < 0) return;
     const cols = options.columns;
     let next = -1;
-    if (e.key === 'ArrowRight') next = Math.min(buttons.length - 1, index + 1);
-    else if (e.key === 'ArrowLeft') next = Math.max(0, index - 1);
+    const forward = isRtlElement(popup) ? 'ArrowLeft' : 'ArrowRight';
+    const back = isRtlElement(popup) ? 'ArrowRight' : 'ArrowLeft';
+    if (e.key === forward) next = Math.min(buttons.length - 1, index + 1);
+    else if (e.key === back) next = Math.max(0, index - 1);
     else if (e.key === 'ArrowDown') next = index === 0 ? 1 : Math.min(buttons.length - 1, index + cols);
     else if (e.key === 'ArrowUp') next = index <= cols ? 0 : index - cols;
     else if (e.key === 'Tab') close();

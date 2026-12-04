@@ -84,6 +84,8 @@ export const en = {
   fmListFailed: 'The file list could not be loaded. {error}',
   fmDeleteFailed: 'The file could not be deleted. {error}',
   fmUploading: 'Uploading {name}',
+  fmNetworkError: 'Check your connection and try again.',
+  fmInvalidResponse: 'The server sent an unexpected response.',
   table: 'Table',
   tableInsert: 'Insert table',
   tableSize: '{rows} × {cols} table',
@@ -208,6 +210,8 @@ export const tr: Messages = {
   fmListFailed: 'Dosya listesi yüklenemedi. {error}',
   fmDeleteFailed: 'Dosya silinemedi. {error}',
   fmUploading: '{name} yükleniyor',
+  fmNetworkError: 'Bağlantınızı kontrol edip tekrar deneyin.',
+  fmInvalidResponse: 'Sunucu beklenmeyen bir yanıt gönderdi.',
   table: 'Tablo',
   tableInsert: 'Tablo ekle',
   tableSize: '{rows} × {cols} tablo',
@@ -250,10 +254,35 @@ export function addLanguage(code: string, messages: Partial<Messages>): void {
   builtIn[code.toLowerCase()] = { ...en, ...builtIn[code.toLowerCase()], ...messages };
 }
 
+/** Languages loaded from dist/lang/<code>.js before the editor script register themselves here. */
+function pending(code: string): Partial<Messages> | undefined {
+  const g = globalThis as { WDSEditorLang?: Record<string, Partial<Messages>> };
+  return g.WDSEditorLang?.[code];
+}
+
+function lookup(code: string): Messages | undefined {
+  if (!builtIn[code] && pending(code)) addLanguage(code, pending(code)!);
+  return builtIn[code];
+}
+
+/** The language code the editor will use for an option value ("de-AT" falls back to "de", unknown codes to "en"). */
+export function resolveLanguage(language: string | undefined): string {
+  const code = (language || (typeof navigator !== 'undefined' ? navigator.language : 'en') || 'en').toLowerCase();
+  if (lookup(code)) return code;
+  const base = code.split('-')[0];
+  return lookup(base) ? base : 'en';
+}
+
 export function resolveMessages(language: string | Partial<Messages> | undefined): Messages {
   if (language && typeof language === 'object') return { ...en, ...language };
-  const code = (language || (typeof navigator !== 'undefined' ? navigator.language : 'en') || 'en').toLowerCase();
-  return builtIn[code] ?? builtIn[code.split('-')[0]] ?? en;
+  return builtIn[resolveLanguage(language)] ?? en;
+}
+
+const RTL = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'dv', 'ckb']);
+
+/** True for right-to-left languages such as Arabic, Hebrew and Persian. */
+export function isRtl(code: string): boolean {
+  return RTL.has(code.toLowerCase().split('-')[0]);
 }
 
 /** Fills {placeholders} in a message. */

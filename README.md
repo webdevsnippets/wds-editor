@@ -46,7 +46,8 @@ const editor = WDSEditor.init({ selector: '#content', language: 'en' });
 | `height` / `minHeight` | auto / `240` | Fixed height, or minimum height of an auto-growing editor. |
 | `content` | textarea value | Initial HTML. |
 | `placeholder` | – | Text shown while the editor is empty. |
-| `language` | browser language | `"en"`, `"tr"`, a language added with `WDSEditor.addLanguage`, or a messages object. |
+| `language` | browser language | `"en"`, `"tr"`, a language file you loaded (see Languages), a language added with `WDSEditor.addLanguage`, or a messages object. |
+| `dir` | `"auto"` | `"auto"` switches to right-to-left for Arabic and other RTL languages; `"ltr"` or `"rtl"` forces a direction. |
 | `theme` | `"light"` | `"light"`, `"dark"` or `"auto"`. |
 | `toolbar` | `"default"` | `"bold italic \| link"`, an array of item names, or `false`. |
 | `branding` | `true` | Shows the "Powered by WDS Editor" link. |
@@ -57,6 +58,36 @@ const editor = WDSEditor.init({ selector: '#content', language: 'en' });
 | `onChange` | – | `(html, editor) => void` |
 
 Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file table blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText source fullscreen`.
+
+## Languages
+
+English and Turkish are built in. German, French, Spanish, Portuguese (Brazil), Italian, Russian, Chinese (Simplified),
+Japanese and Arabic come as small separate files (about 4 KB each), so the main file stays the same size.
+
+CDN: load the language file next to the editor (before or after it) and pick the language:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/wds-editor.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/wds-editor@1/dist/lang/de.js"></script>
+<script>
+  WDSEditor.init({ selector: '#content', language: 'de' });
+</script>
+```
+
+npm:
+
+```js
+import { WDSEditor } from 'wds-editor';
+import de from 'wds-editor/lang/de';
+
+WDSEditor.addLanguage('de', de);
+WDSEditor.init({ selector: '#content', language: 'de' });
+```
+
+Codes: `de fr es pt it ru zh ja ar`. Region codes fall back to the language (`"de-AT"` uses `de`), and unknown
+languages fall back to English. With `language: 'ar'` the editor switches to right-to-left: the toolbar, menus, lists
+and arrow keys follow the direction, and "align right" becomes the default alignment. The HTML source view stays
+left-to-right. Missing keys in your own language objects fall back to English.
 
 ## Tables, images and paste
 

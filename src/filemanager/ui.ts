@@ -1,7 +1,14 @@
-import { FileApi, formatSize, isImage, matchesAccept, normalizePath, type FileItem, type FolderItem } from './api';
+import { FileApi, FileApiError, formatSize, isImage, matchesAccept, normalizePath, type FileItem, type FolderItem } from './api';
 import { format, type Messages } from '../i18n';
 import { icons } from '../ui/icons';
 import type { ImageAlign } from '../schema';
+
+/** Network and bad-response errors in the UI language; server messages as they are. */
+function errorText(error: unknown, t: Messages): string {
+  if (error instanceof FileApiError && error.code === 'network') return t.fmNetworkError;
+  if (error instanceof FileApiError && error.code === 'response') return t.fmInvalidResponse;
+  return (error as Error)?.message ?? '';
+}
 
 export interface PickResult {
   file: FileItem;
@@ -392,7 +399,7 @@ export class FileManager {
         if ((error as Error).name === 'AbortError' || closed) return;
         delete status.dataset.busy;
         status.dataset.error = '1';
-        status.textContent = format(t.fmListFailed, { error: (error as Error).message });
+        status.textContent = format(t.fmListFailed, { error: errorText(error, t) });
         status.setAttribute('role', 'alert');
         retry.hidden = false;
       }
@@ -436,7 +443,7 @@ export class FileManager {
           .catch((error: Error) => {
             if (closed) return;
             row.replaceChildren();
-            showUploadError(row, format(t.fmUploadFailed, { name: file.name, error: error.message }));
+            showUploadError(row, format(t.fmUploadFailed, { name: file.name, error: errorText(error, t) }));
           });
       }
     };
@@ -461,7 +468,7 @@ export class FileManager {
       } catch (error) {
         status.dataset.error = '1';
         status.setAttribute('role', 'alert');
-        status.textContent = format(t.fmDeleteFailed, { error: (error as Error).message });
+        status.textContent = format(t.fmDeleteFailed, { error: errorText(error, t) });
       }
     };
 

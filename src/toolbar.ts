@@ -8,6 +8,7 @@ import {
 } from './commands';
 import type { Messages, MessageKey } from './i18n';
 import { icons } from './ui/icons';
+import { isRtlElement } from './ui/menu';
 import type { WDSEditor } from './editor';
 
 export interface ToolbarButton {
@@ -36,6 +37,20 @@ export type ToolbarItem = ToolbarButton | ToolbarSelect;
 
 const cmd = (command: Parameters<WDSEditor['exec']>[0]) => (editor: WDSEditor) => editor.exec(command);
 
+/** Text starts on the right in right-to-left editors, so "align right" is the default there. */
+const startSide = (editor: WDSEditor) => (isRtlElement(editor.root) ? 'right' : 'left');
+const alignButton = (align: 'left' | 'center' | 'right' | 'justify'): ToolbarButton => {
+  const label = `align${align[0].toUpperCase()}${align.slice(1)}` as 'alignLeft' | 'alignCenter' | 'alignRight' | 'alignJustify';
+  return {
+    type: 'button',
+    label,
+    icon: icons[label],
+    run: (e) => e.exec(setAlign(align, startSide(e))),
+    active: (s, e) => currentAlign(s, startSide(e)) === align,
+    enabled: (s, e) => setAlign(align, startSide(e))(s)
+  };
+};
+
 export const toolbarItems: Record<string, ToolbarItem> = {
   undo: { type: 'button', label: 'undo', icon: icons.undo, shortcut: 'Mod+Z', run: (e) => e.undo(), enabled: (s) => undoDepth(s) > 0 },
   redo: { type: 'button', label: 'redo', icon: icons.redo, shortcut: 'Mod+Y', run: (e) => e.redo(), enabled: (s) => redoDepth(s) > 0 },
@@ -56,10 +71,10 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   orderedList: { type: 'button', label: 'orderedList', icon: icons.orderedList, run: cmd(toggleList(schema.nodes.ordered_list)), active: (s) => nearestList(s) === schema.nodes.ordered_list },
   outdent: { type: 'button', label: 'outdent', icon: icons.outdent, run: cmd(outdent), enabled: (s) => outdent(s) },
   indent: { type: 'button', label: 'indent', icon: icons.indent, run: cmd(indent), enabled: (s) => indent(s) },
-  alignLeft: { type: 'button', label: 'alignLeft', icon: icons.alignLeft, run: cmd(setAlign('left')), active: (s) => currentAlign(s) === 'left', enabled: (s) => setAlign('left')(s) },
-  alignCenter: { type: 'button', label: 'alignCenter', icon: icons.alignCenter, run: cmd(setAlign('center')), active: (s) => currentAlign(s) === 'center', enabled: (s) => setAlign('center')(s) },
-  alignRight: { type: 'button', label: 'alignRight', icon: icons.alignRight, run: cmd(setAlign('right')), active: (s) => currentAlign(s) === 'right', enabled: (s) => setAlign('right')(s) },
-  alignJustify: { type: 'button', label: 'alignJustify', icon: icons.alignJustify, run: cmd(setAlign('justify')), active: (s) => currentAlign(s) === 'justify', enabled: (s) => setAlign('justify')(s) },
+  alignLeft: alignButton('left'),
+  alignCenter: alignButton('center'),
+  alignRight: alignButton('right'),
+  alignJustify: alignButton('justify'),
   hr: { type: 'button', label: 'hr', icon: icons.hr, run: cmd(insertHorizontalRule) },
   clear: { type: 'button', label: 'clear', icon: icons.clear, run: cmd(clearFormatting) },
   pasteText: { type: 'button', label: 'pasteText', icon: icons.pasteText, run: (e) => e.togglePlainPaste(), active: (_s, e) => e.isPlainPaste() },
@@ -189,7 +204,11 @@ export function createToolbar(editor: WDSEditor, names: string[], t: Messages): 
     if (index < 0) return;
     event.preventDefault();
     const next =
-      event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + controls.length) % controls.length;
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? controls.length - 1
+          : (index + ((event.key === 'ArrowRight') !== isRtlElement(element) ? 1 : -1) + controls.length) % controls.length;
     controls.forEach((c) => (c.tabIndex = -1));
     controls[next].tabIndex = 0;
     controls[next].focus();

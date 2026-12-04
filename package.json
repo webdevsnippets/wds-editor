@@ -1,6 +1,6 @@
 {
   "name": "wds-editor",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Free, open source WYSIWYG HTML editor with a built-in file manager that works from a simple JSON list.",
   "keywords": [
     "wysiwyg",
@@ -10,7 +10,9 @@
     "file-manager",
     "image-upload",
     "tinymce-alternative",
-    "prosemirror"
+    "prosemirror",
+    "i18n",
+    "rtl"
   ],
   "homepage": "https://webdevsnippets.com/wds-editor",
   "repository": {
@@ -32,7 +34,12 @@
       "import": "./dist/wds-editor.js",
       "require": "./dist/wds-editor.umd.cjs"
     },
-    "./style.css": "./dist/wds-editor.min.css"
+    "./style.css": "./dist/wds-editor.min.css",
+    "./lang/*": {
+      "types": "./dist/lang/*.d.mts",
+      "import": "./dist/lang/*.mjs",
+      "default": "./dist/lang/*.mjs"
+    }
   },
   "files": [
     "dist"
@@ -42,7 +49,7 @@
   ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --mode iife && tsc -p tsconfig.build.json",
+    "build": "vite build && vite build --mode iife && tsc -p tsconfig.build.json && node scripts/build-lang.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --project=edge --project=mobile",

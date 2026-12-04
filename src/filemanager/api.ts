@@ -138,7 +138,15 @@ export function formatSize(bytes: number | undefined): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
 }
 
-export class FileApiError extends Error {}
+/** code "network" and "response" are shown with translated texts; other errors carry the server's own message. */
+export class FileApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: 'network' | 'response'
+  ) {
+    super(message);
+  }
+}
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -182,14 +190,14 @@ export class FileApi {
       response = await fetch(url, { ...this.init(), signal });
     } catch (error) {
       if ((error as Error).name === 'AbortError') throw error;
-      throw new FileApiError((error as Error).message || 'Network error');
+      throw new FileApiError((error as Error).message || 'Network error', 'network');
     }
     if (!response.ok) throw new FileApiError(await readError(response));
     let data: unknown;
     try {
       data = await response.json();
     } catch {
-      throw new FileApiError('Invalid JSON');
+      throw new FileApiError('Invalid JSON', 'response');
     }
     return normalizeList(data, path);
   }
@@ -205,7 +213,7 @@ export class FileApi {
       xhr.setRequestHeader('Accept', 'application/json');
       for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-      xhr.onerror = () => reject(new FileApiError('Network error'));
+      xhr.onerror = () => reject(new FileApiError('Network error', 'network'));
       xhr.onload = () => {
         let data: Record<string, unknown> | null = null;
         try {
@@ -218,7 +226,7 @@ export class FileApi {
           return;
         }
         const item = normalizeFile(data?.file);
-        if (!item) reject(new FileApiError('Invalid upload response'));
+        if (!item) reject(new FileApiError('Invalid upload response', 'response'));
         else resolve(item);
       };
       const form = new FormData();
@@ -238,7 +246,7 @@ export class FileApi {
         this.init({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) })
       );
     } catch (error) {
-      throw new FileApiError((error as Error).message || 'Network error');
+      throw new FileApiError((error as Error).message || 'Network error', 'network');
     }
     if (!response.ok) throw new FileApiError(await readError(response));
   }

@@ -73,9 +73,10 @@ export function toggleBlockquote(): Command {
 }
 
 /** Alignment applies to every paragraph and heading touched by the selection. */
-export function setAlign(align: Align): Command {
+/** `start` is the side text starts on (right in right-to-left editors); that alignment is stored as no attribute. */
+export function setAlign(align: Align, start: 'left' | 'right' = 'left'): Command {
   return (state, dispatch) => {
-    const value = align === 'left' ? null : align;
+    const value = align === start ? null : align;
     const { from, to } = state.selection;
     const tr = state.tr;
     let applicable = false;
@@ -93,9 +94,9 @@ export function setAlign(align: Align): Command {
   };
 }
 
-export function currentAlign(state: EditorState): Align {
+export function currentAlign(state: EditorState, start: 'left' | 'right' = 'left'): Align {
   const parent = state.selection.$from.parent;
-  return (parent.attrs.align as Align | null) ?? 'left';
+  return (parent.attrs.align as Align | null) ?? start;
 }
 
 export const insertHorizontalRule: Command = (state, dispatch) => {
