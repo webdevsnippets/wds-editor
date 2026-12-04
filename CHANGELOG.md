@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 (unreleased)
+## 1.7.0 (2026-12-05)
 
 - Snippet library (`snippets` option, `snippets` toolbar item and "/" menu entry): ready content blocks from
   webdevsnippets.com — callouts, cards, buttons, features, pricing, testimonials, calls to action, FAQ, stats, team,
