@@ -161,7 +161,7 @@ export const clearFormatting: Command = (state, dispatch) => {
       tr.setBlockType(pos, pos + node.nodeSize, schema.nodes.paragraph);
       return false;
     }
-    if (node.type === schema.nodes.paragraph && (node.attrs.align || node.attrs.lineHeight)) tr.setNodeMarkup(pos, undefined, { align: null, lineHeight: null });
+    if (node.type === schema.nodes.paragraph && (node.attrs.align || node.attrs.lineHeight)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, align: null, lineHeight: null });
     return true;
   });
   if (dispatch) dispatch(tr);

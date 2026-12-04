@@ -3,7 +3,7 @@ import { icons } from './icons';
 export interface DialogField {
   name: string;
   label: string;
-  type: 'text' | 'url' | 'number' | 'checkbox' | 'select';
+  type: 'text' | 'url' | 'number' | 'checkbox' | 'select' | 'code';
   value?: string | boolean;
   placeholder?: string;
   /** Small help text under the field. */
@@ -56,7 +56,7 @@ export function openDialog(host: HTMLElement, options: DialogOptions): () => voi
 
   const body = document.createElement('div');
   body.className = 'wds-dialog-body';
-  const inputs = new Map<string, HTMLInputElement | HTMLSelectElement>();
+  const inputs = new Map<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>();
   for (const field of options.fields) {
     if (field.type === 'select') {
       const select = document.createElement('select');
@@ -76,6 +76,30 @@ export function openDialog(host: HTMLElement, options: DialogOptions): () => voi
       label.textContent = field.label;
       body.append(label, select);
       inputs.set(field.name, select);
+      continue;
+    }
+    if (field.type === 'code') {
+      // Multi-line HTML (a content block's source); Enter makes a new line, Ctrl+Enter saves
+      const area = document.createElement('textarea');
+      area.id = `${id}-${field.name}`;
+      area.name = field.name;
+      area.className = 'wds-input wds-code-input';
+      area.value = typeof field.value === 'string' ? field.value : '';
+      area.spellcheck = false;
+      area.dir = 'ltr';
+      area.rows = 14;
+      area.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+      const label = document.createElement('label');
+      label.className = 'wds-label';
+      label.htmlFor = area.id;
+      label.textContent = field.label;
+      body.append(label, area);
+      inputs.set(field.name, area);
       continue;
     }
     const input = document.createElement('input');
@@ -198,8 +222,11 @@ export function openDialog(host: HTMLElement, options: DialogOptions): () => voi
   });
 
   dialog.showModal();
-  const first = [...inputs.values()].find((input): input is HTMLInputElement => input instanceof HTMLInputElement && input.type !== 'checkbox');
+  const first = [...inputs.values()].find(
+    (input): input is HTMLInputElement | HTMLTextAreaElement => input instanceof HTMLTextAreaElement || (input instanceof HTMLInputElement && input.type !== 'checkbox')
+  );
   first?.focus();
-  first?.select();
+  if (first instanceof HTMLInputElement) first.select();
+  if (options.fields.some((f) => f.type === 'code')) dialog.classList.add('wds-dialog-wide');
   return close;
 }

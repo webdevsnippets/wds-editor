@@ -1,4 +1,4 @@
-import { Schema, type NodeSpec, type MarkSpec, type DOMOutputSpec, type Attrs } from 'prosemirror-model';
+import { Schema, type NodeSpec, type MarkSpec, type DOMOutputSpec, type Attrs, type TagParseRule, type ParseRule } from 'prosemirror-model';
 import { addListNodes } from 'prosemirror-schema-list';
 import { tableNodes } from 'prosemirror-tables';
 import { safeUrl, safeImageSrc } from './sanitize';
@@ -33,6 +33,59 @@ export function safeFontFamily(value: string | null | undefined): string | null 
   return v && v.length <= 200 && /^[\p{L}\p{N} ,'_-]+$/u.test(v) ? v : null;
 }
 
+/** One class name: letters, digits and the punctuation Tailwind uses (md:grid-cols-2, w-[320px], [&>p]:mt-0). */
+const CLASS_TOKEN = /^[A-Za-z0-9_:\-/\[\]\.%#()!,@&=+~*>]{1,120}$/;
+
+/**
+ * Cleans a class attribute: keeps framework classes (Bootstrap, Tailwind, your own), drops the editor's own
+ * (wds-*, ProseMirror*) and anything that is not a class name. Classes cannot run code, so this is about tidiness.
+ */
+export function safeClass(value: string | null | undefined): string | null {
+  const tokens = (value ?? '').split(/\s+/).filter((t) => t && CLASS_TOKEN.test(t) && !/^(wds-|ProseMirror)/.test(t));
+  return tokens.length ? [...new Set(tokens)].join(' ').slice(0, 2000) : null;
+}
+
+const readClass = (dom: HTMLElement) => safeClass(dom.getAttribute('class'));
+
+/** Adds a "class" attribute to a node or mark spec: read from the element, written on the outer element. */
+function withClass<T extends NodeSpec | MarkSpec>(spec: T): T {
+  const parseDOM = (spec.parseDOM as ParseRule[] | undefined)?.map((rule): ParseRule => {
+    if (!('tag' in rule) || !rule.tag) return rule;
+    const tagRule = rule as TagParseRule;
+    return {
+      ...tagRule,
+      getAttrs: (dom: HTMLElement) => {
+        const base = tagRule.getAttrs ? tagRule.getAttrs(dom) : tagRule.attrs ?? null;
+        if (base === false) return false;
+        return { ...(base ?? {}), class: readClass(dom) };
+      }
+    } as TagParseRule;
+  });
+  const toDOM = spec.toDOM as ((value: never, inline: boolean) => DOMOutputSpec) | undefined;
+  return {
+    ...spec,
+    attrs: { ...spec.attrs, class: { default: null } },
+    parseDOM,
+    toDOM: toDOM
+      ? (value: { attrs: Attrs }, inline: boolean) => {
+          const out = toDOM(value as never, inline);
+          const cls = value.attrs.class as string | null;
+          if (!cls || !Array.isArray(out)) return out;
+          const [tag, second, ...rest] = out as unknown as [string, unknown, ...unknown[]];
+          const isAttrs = second && typeof second === 'object' && !Array.isArray(second) && !(second as Node).nodeType;
+          if (isAttrs) {
+            const attrs = second as Record<string, string>;
+            return [tag, { ...attrs, class: attrs.class ? `${attrs.class} ${cls}` : cls }, ...rest] as unknown as DOMOutputSpec;
+          }
+          return (second === undefined ? [tag, { class: cls }] : [tag, { class: cls }, second, ...rest]) as unknown as DOMOutputSpec;
+        }
+      : undefined
+  } as T;
+}
+
+/** Wrapper elements kept as containers (with their classes): Bootstrap rows, cards, Tailwind grids, sections. */
+const CONTAINER_TAGS = ['div', 'section', 'article', 'header', 'footer', 'aside'];
+
 /** Block styles of paragraphs and headings: alignment and line height. */
 function blockAttrs(attrs: Attrs): Record<string, string> {
   const style = [attrs.align ? `text-align: ${attrs.align}` : '', attrs.lineHeight ? `line-height: ${attrs.lineHeight}` : ''].filter(Boolean).join('; ');
@@ -63,6 +116,7 @@ function readImageAlign(el: HTMLElement): ImageAlign | null {
 }
 
 const imageAttrSpec = {
+  class: { default: null },
   src: {},
   alt: { default: '' },
   title: { default: null },
@@ -75,6 +129,7 @@ function readImageAttrs(img: HTMLImageElement, alignFrom: HTMLElement): Attrs | 
   const src = safeImageSrc(img.getAttribute('src'));
   if (!src) return false; // data:, javascript: and empty sources are dropped
   return {
+    class: readClass(img),
     src,
     alt: img.getAttribute('alt') ?? '',
     title: img.getAttribute('title'),
@@ -88,6 +143,7 @@ function readImageAttrs(img: HTMLImageElement, alignFrom: HTMLElement): Attrs | 
 export function imgDomAttrs(attrs: Attrs, withAlign: boolean): Record<string, string> {
   const { src, alt, title, width, height, align } = attrs;
   const out: Record<string, string> = { src, alt: alt ?? '' };
+  if (attrs.class) out.class = attrs.class;
   if (title) out.title = title;
   if (width) out.width = String(width);
   if (width && height) out.height = String(height);
@@ -168,6 +224,27 @@ const nodes: Record<string, NodeSpec> = {
       'pre',
       ['code', node.attrs.language ? { class: `language-${node.attrs.language}` } : {}, 0]
     ]
+  },
+
+  // Must not be the first block type: ProseMirror fills empty documents with the first one
+  /**
+   * <div class="card">, <section class="py-5">…: wrappers with classes from content blocks and loaded HTML.
+   * Their text stays editable. A <div> without a class is not kept (its content is), as before.
+   */
+  container: {
+    content: 'block+',
+    group: 'block',
+    defining: true,
+    attrs: { tag: { default: 'div' }, class: { default: null } },
+    parseDOM: CONTAINER_TAGS.map((tag) => ({
+      tag,
+      getAttrs: (dom: HTMLElement) => {
+        const cls = readClass(dom);
+        if (!cls && tag === 'div') return false;
+        return { tag, class: cls };
+      }
+    })),
+    toDOM: (node): DOMOutputSpec => [node.attrs.tag as string, node.attrs.class ? { class: node.attrs.class as string } : {}, 0]
   },
 
   /**
@@ -329,6 +406,22 @@ const marks: Record<string, MarkSpec> = {
     toDOM: (): DOMOutputSpec => ['s', 0]
   },
 
+  /** <span class="badge bg-primary">: classes on inline text (badges, framework text utilities). */
+  classSpan: {
+    attrs: { class: {} },
+    parseDOM: [
+      {
+        tag: 'span',
+        consuming: false,
+        getAttrs: (dom) => {
+          const cls = readClass(dom as HTMLElement);
+          return cls ? { class: cls } : false;
+        }
+      }
+    ],
+    toDOM: (mark): DOMOutputSpec => ['span', { class: mark.attrs.class as string }, 0]
+  },
+
   /** <span style="color: #rrggbb">. Only span / font colors are read, so pasted links keep their own styling. */
   textColor: {
     attrs: { color: {} },
@@ -436,9 +529,14 @@ const marks: Record<string, MarkSpec> = {
   }
 };
 
+for (const name of ['paragraph', 'heading', 'blockquote', 'horizontal_rule', 'table']) nodes[name] = withClass(nodes[name]);
+marks.link = withClass(marks.link);
+
 const base = new Schema({ nodes, marks });
+let nodeSpecs = addListNodes(base.spec.nodes, 'paragraph block*', 'block');
+for (const name of ['bullet_list', 'ordered_list', 'list_item']) nodeSpecs = nodeSpecs.update(name, withClass(nodeSpecs.get(name)!));
 
 export const schema = new Schema({
-  nodes: addListNodes(base.spec.nodes, 'paragraph block*', 'block'),
+  nodes: nodeSpecs,
   marks: base.spec.marks
 });

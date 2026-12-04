@@ -40,9 +40,12 @@ import { checkAccessibility, type A11yIssue } from './a11y';
 import { openA11yPanel } from './ui/a11ypanel';
 import { toggleHeaderRow as toggleHeaderRowCommand } from 'prosemirror-tables';
 import { TaskItemView } from './ui/taskview';
+import { BlockToolbar, blockOutline } from './ui/blockbar';
+import { openSnippetPicker } from './ui/snippetpicker';
+import { normalizeSnippetOptions, type SnippetOptions, type SnippetBlock, type SnippetFramework, type NormalizedSnippetOptions } from './snippets';
 import { normalizeFontOptions, DEFAULT_FONT_SIZES, DEFAULT_FONT_FAMILIES, DEFAULT_LINE_HEIGHTS, type FontOption } from './fonts';
 
-export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue, FontOption };
+export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage, CustomButton, ImageOptions, A11yIssue, FontOption, SnippetOptions, SnippetBlock, SnippetFramework };
 
 /** An entry of the "/" menu added with the slashItems option or editor.addSlashItem(). */
 export interface CustomSlashItem {
@@ -110,6 +113,12 @@ export interface WDSEditorOptions {
   shortcodes?: Array<string | ShortcodeDefinition>;
   /** Content templates for the template button: { title, description?, html } or { title, url } (HTML loaded on demand). */
   templates?: Template[];
+  /**
+   * Snippet library: ready content blocks (callouts, cards, pricing, FAQ…) from webdevsnippets.com, written with
+   * Bootstrap 5, Bootstrap 6 or Tailwind classes; the text stays editable. true or { framework, url, loadCss }.
+   * Without contentCss the content area loads the framework CSS. See README "Snippet library".
+   */
+  snippets?: boolean | SnippetOptions;
   /**
    * Keeps a draft in localStorage and offers to restore it when the page is opened again.
    * true, or { key, delay, expires }. Submitting the form removes the draft. See README "Autosave".
@@ -214,6 +223,8 @@ export class WDSEditor {
   private readonly autosave: Autosave | null;
   private readonly shortcodes: ShortcodeDefinition[];
   private readonly bubble: BubbleToolbar | null;
+  private readonly blockbar: BlockToolbar;
+  private readonly snippets: NormalizedSnippetOptions | null;
   private notice: HTMLElement | null = null;
   private noticeTimer = 0;
   private readonly onFormSubmit = () => {
@@ -281,6 +292,7 @@ export class WDSEditor {
     this.sourceArea.hidden = true;
     this.sourceArea.setAttribute('aria-label', this.t.sourceLabel);
 
+    this.snippets = normalizeSnippetOptions(options.snippets);
     this.shortcodes = normalizeShortcodes(options.shortcodes);
     const shortcodeNames = this.shortcodes.map((s) => s.name);
     let state = EditorState.create({
@@ -300,13 +312,16 @@ export class WDSEditor {
         placeholder(options.placeholder ?? ''),
         uploadPlaceholders(),
         gapCursor(),
-        dropCursor({ class: 'wds-dropcursor', color: false })
+        dropCursor({ class: 'wds-dropcursor', color: false }),
+        blockOutline(() => !this.readOnly && !this.sourceMode)
       ]
     });
     if (shortcodeNames.length) state = state.apply(convertDocument(state.tr, schema, shortcodeNames).setMeta('addToHistory', false));
 
     // Site styles: the editor's own typography steps aside and the content uses the site's CSS
-    const site = siteStyles({ css: options.contentCss, style: options.contentStyle });
+    // The snippet library brings its framework CSS when the site's own CSS is not given
+    const css = options.contentCss ?? this.snippets?.css ?? undefined;
+    const site = siteStyles({ css, style: options.contentStyle });
     if (site || options.contentClass !== undefined) this.root.classList.add('wds-site-styles');
     // The scope class sits on the wrapper, so selectors like ".prose h2" match the content element and its children
     if (site) this.contentWrap.classList.add(site.className);
@@ -376,7 +391,11 @@ export class WDSEditor {
         blur: () => {
           this.root.classList.remove('is-focused');
           this.emit('blur');
-          setTimeout(() => this.bubble?.update(), 0);
+          setTimeout(() => {
+            if (this.destroyed) return;
+            this.bubble?.update();
+            this.blockbar.update();
+          }, 0);
           return false;
         }
       }
@@ -391,6 +410,7 @@ export class WDSEditor {
     }
     const bubbleItems = options.bubbleToolbar === undefined ? DEFAULT_BUBBLE_TOOLBAR : parseToolbar(options.bubbleToolbar);
     this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t, this.customItems) : null;
+    this.blockbar = new BlockToolbar(this, this.view, this.t);
     this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
     this.root.append(this.findPanel.element, this.contentWrap);
     this.autosave = options.autosave
@@ -609,7 +629,7 @@ export class WDSEditor {
       validate: (values) => (normalizeLinkInput(String(values.href)) ? null : t.linkInvalid),
       onSubmit: (values) => {
         const href = normalizeLinkInput(String(values.href))!;
-        const attrs = { href, title: String(values.title).trim() || null, target: values.newTab ? '_blank' : null };
+        const attrs = { href, title: String(values.title).trim() || null, target: values.newTab ? '_blank' : null, class: (existing as { class?: string | null } | null)?.class ?? null };
         const mark = schema.marks.link.create(attrs);
         const current = this.view.state;
         let tr = current.tr;
@@ -1017,6 +1037,18 @@ export class WDSEditor {
     });
   }
 
+  // ---------- snippet library ----------
+
+  hasSnippets(): boolean {
+    return !!this.snippets;
+  }
+
+  /** Opens the snippet library (snippets option). The chosen block is inserted at the cursor. */
+  openSnippets(): void {
+    if (this.readOnly || this.sourceMode || !this.snippets) return;
+    openSnippetPicker(this.root, this.snippets.url, this.t, (block) => this.insertBlocks(block.html), () => this.view.focus());
+  }
+
   // ---------- templates ----------
 
   hasTemplates(): boolean {
@@ -1231,6 +1263,7 @@ export class WDSEditor {
     this.autosave?.destroy();
     closeMenus();
     this.bubble?.destroy();
+    this.blockbar.destroy();
     this.view.destroy();
     document.removeEventListener('keydown', this.onKeydown);
     if (this.fullscreen) document.documentElement.classList.remove('wds-noscroll');
@@ -1288,6 +1321,7 @@ export class WDSEditor {
     this.toolbar.update(state);
     this.findPanel?.update(state, !this.readOnly);
     this.bubble?.update();
+    this.blockbar?.update();
     if (this.counter) {
       const text = this.getText();
       const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
@@ -1316,7 +1350,8 @@ export class WDSEditor {
       { id: 'image', label: t.image, icon: icons.image, keywords: 'image picture photo', run: () => this.openImageDialog() },
       this.hasFileManager() && { id: 'file', label: t.file, icon: icons.file, keywords: 'file download attachment', run: () => this.openFileManager('file') },
       { id: 'video', label: t.video, icon: icons.video, keywords: 'video youtube vimeo', run: () => this.openVideoDialog() },
-      this.hasTemplates() && { id: 'template', label: t.template, icon: icons.template, keywords: 'template', run: () => this.openTemplates() }
+      this.hasTemplates() && { id: 'template', label: t.template, icon: icons.template, keywords: 'template', run: () => this.openTemplates() },
+      this.hasSnippets() && { id: 'snippets', label: t.snippets, icon: icons.snippets, keywords: 'snippet block library card pricing callout', run: () => this.openSnippets() }
     ];
     const custom = this.customSlash.map((item, i) => ({
       id: `custom-${i}`,

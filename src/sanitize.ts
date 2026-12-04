@@ -40,7 +40,8 @@ export function normalizeLinkInput(value: string): string | null {
  * Cleans pasted HTML before ProseMirror parses it:
  *  - removes Microsoft Office / Google Docs clipboard noise (comments, XML, style blocks, o:p tags),
  *  - turns Word's list paragraphs (mso-list) into real nested <ul> / <ol> lists,
- *  - drops fonts, font sizes and line heights of the source document, so pasted text takes the site's typography.
+ *  - drops fonts, font sizes, line heights, classes and layout wrappers of the source document, so pasted text
+ *    takes the site's typography.
  *    Content copied from a WDS Editor (or another ProseMirror editor) keeps them.
  */
 export function cleanPastedHtml(html: string): string {
@@ -64,6 +65,9 @@ export function cleanPastedHtml(html: string): string {
       el.style.removeProperty('line-height');
       if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
     });
+    // Classes and layout wrappers of other sites mean nothing here; content blocks copied inside the editor keep them
+    body.querySelectorAll('[class]').forEach((el) => el.removeAttribute('class'));
+    body.querySelectorAll('section, article, header, footer, aside').forEach((el) => el.replaceWith(...el.childNodes));
     body.querySelectorAll('font[face], font[size]').forEach((el) => {
       el.removeAttribute('face');
       el.removeAttribute('size');

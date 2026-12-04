@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0 (unreleased)
+
+- Snippet library (`snippets` option, `snippets` toolbar item and "/" menu entry): ready content blocks from
+  webdevsnippets.com — callouts, cards, buttons, features, pricing, testimonials, calls to action, FAQ, stats, team,
+  media and layout — for Bootstrap 5, Bootstrap 6 or Tailwind. Blocks use framework classes only, so their text stays
+  editable. Without `contentCss` the content area loads the framework CSS. `url` points the picker at your own list.
+- Classes are kept: `class` on paragraphs, headings, lists, list items, quotes, tables, images and links, classed `span`s,
+  and layout blocks (`div`, `section`, `article`, `header`, `footer`, `aside` with a class). Classless divs are still
+  unwrapped. Content pasted from other sites and Word still loses its classes.
+- Block toolbar on the layout block around the cursor: edit its HTML, move it up or down, delete it.
+- 25 new UI texts in all 11 languages.
+
 ## 1.6.0 (2026-12-05)
 
 - Fonts: `fontFamily`, `fontSize` and `lineHeight` dropdowns in the default toolbar, with the `fontFamilies`,

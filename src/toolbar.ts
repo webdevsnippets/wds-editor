@@ -142,6 +142,7 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   video: { type: 'button', label: 'video', icon: icons.video, run: (e) => e.openVideoDialog(), active: (s) => !!selectedVideo(s) },
   emoji: { type: 'button', label: 'emoji', icon: icons.emoji, popup: true, run: (e, b) => e.openEmojiPicker(b) },
   template: { type: 'button', label: 'template', icon: icons.template, run: (e) => e.openTemplates(), available: (e) => e.hasTemplates() },
+  snippets: { type: 'button', label: 'snippets', icon: icons.snippets, run: (e) => e.openSnippets(), available: (e) => e.hasSnippets() },
   shortcode: { type: 'button', label: 'shortcode', icon: icons.shortcode, popup: true, run: (e, b) => e.openShortcodeMenu(b), active: (s) => !!selectedShortcode(s), available: (e) => e.hasShortcodes() },
   a11y: { type: 'button', label: 'a11yCheck', icon: icons.accessibility, run: (e) => e.openAccessibilityCheck() },
   find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
@@ -167,7 +168,7 @@ export const DEFAULT_TOOLBAR = [
   'undo', 'redo', '|',
   'blocks', 'fontFamily', 'fontSize', '|',
   'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'textColor', 'highlight', '|',
-  'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
+  'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'snippets', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineHeight', '|',
   'hr', 'clear', 'pasteText', 'a11y', '|',
   'source', 'fullscreen'
