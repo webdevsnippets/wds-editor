@@ -118,7 +118,27 @@ export const en = {
   colorPurple: 'Purple',
   colorPink: 'Pink',
   colorSlate: 'Slate',
-  colorGray: 'Gray'
+  colorGray: 'Gray',
+  video: 'Video',
+  videoEdit: 'Edit video',
+  videoUrl: 'YouTube or Vimeo address',
+  videoHint: 'Paste the link of the video page or its embed code.',
+  videoTitle: 'Title (read by screen readers)',
+  videoInvalid: 'Enter a YouTube or Vimeo video address.',
+  findReplace: 'Find and replace',
+  find: 'Find',
+  replaceWith: 'Replace with',
+  findNext: 'Next match',
+  findPrevious: 'Previous match',
+  replace: 'Replace',
+  replaceAll: 'Replace all',
+  matchCase: 'Match case',
+  matchCount: '{current} of {total}',
+  noMatches: 'No results',
+  replacedCount: '{count} replaced',
+  draftFound: 'An unsaved draft from {time} was found.',
+  draftRestore: 'Restore draft',
+  draftDiscard: 'Discard'
 };
 
 export type Messages = typeof en;
@@ -244,7 +264,27 @@ export const tr: Messages = {
   colorPurple: 'Mor',
   colorPink: 'Pembe',
   colorSlate: 'Arduvaz',
-  colorGray: 'Gri'
+  colorGray: 'Gri',
+  video: 'Video',
+  videoEdit: 'Videoyu düzenle',
+  videoUrl: 'YouTube veya Vimeo adresi',
+  videoHint: 'Video sayfasının bağlantısını ya da yerleştirme kodunu yapıştırın.',
+  videoTitle: 'Başlık (ekran okuyucular okur)',
+  videoInvalid: 'Bir YouTube veya Vimeo video adresi girin.',
+  findReplace: 'Bul ve değiştir',
+  find: 'Bul',
+  replaceWith: 'Şununla değiştir',
+  findNext: 'Sonraki eşleşme',
+  findPrevious: 'Önceki eşleşme',
+  replace: 'Değiştir',
+  replaceAll: 'Tümünü değiştir',
+  matchCase: 'Büyük/küçük harf duyarlı',
+  matchCount: '{current} / {total}',
+  noMatches: 'Sonuç yok',
+  replacedCount: '{count} yer değiştirildi',
+  draftFound: '{time} tarihli kaydedilmemiş bir taslak bulundu.',
+  draftRestore: 'Taslağı geri yükle',
+  draftDiscard: 'Sil'
 };
 
 const builtIn: Record<string, Messages> = { en, tr };
@@ -286,6 +326,6 @@ export function isRtl(code: string): boolean {
 }
 
 /** Fills {placeholders} in a message. */
-export function format(message: string, values: Record<string, string>): string {
-  return message.replace(/\{(\w+)\}/g, (m, key: string) => values[key] ?? m);
+export function format(message: string, values: Record<string, string | number>): string {
+  return message.replace(/\{(\w+)\}/g, (m, key: string) => (key in values ? String(values[key]) : m));
 }

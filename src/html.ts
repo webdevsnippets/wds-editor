@@ -50,7 +50,7 @@ const CONTAINERS = new Set(['UL', 'OL', 'BLOCKQUOTE', 'TABLE', 'THEAD', 'TBODY',
 const WRAPPERS = new Set(['LI', 'TH', 'TD']);
 
 const isBlock = (node: Node): node is Element =>
-  node.nodeType === 1 && (CONTAINERS.has((node as Element).tagName) || WRAPPERS.has((node as Element).tagName) || /^(P|H[1-6]|PRE|HR|FIGCAPTION|IMG|DIV)$/.test((node as Element).tagName));
+  node.nodeType === 1 && (CONTAINERS.has((node as Element).tagName) || WRAPPERS.has((node as Element).tagName) || /^(P|H[1-6]|PRE|HR|FIGCAPTION|IMG|DIV|IFRAME)$/.test((node as Element).tagName));
 
 const startTag = (el: Element) => {
   const shallow = el.cloneNode(false) as Element;

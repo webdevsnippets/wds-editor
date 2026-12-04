@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 (2026-12-04)
+
+- Site styles: `contentCss`, `contentClass` and `contentStyle` show the content with your site's CSS (Bootstrap,
+  compiled Tailwind with `prose`, your own stylesheet). Rules are scoped to the editor content, so the rest of the page
+  is not affected.
+- Video: new `video` toolbar button for YouTube (youtube-nocookie.com) and Vimeo; responsive `<iframe>` output.
+  Other iframes are still removed. API: `editor.insertVideo(url)`.
+- Find and replace: `Ctrl+F` / `Cmd+F` or the `find` toolbar item; match case, replace all in one undo step.
+- Autosave: `autosave` option keeps a draft in localStorage and offers to restore it; removed on form submit or with
+  `editor.clearDraft()`.
+- 20 new UI texts in all 11 languages.
+
 ## 1.1.0 (2026-12-04)
 
 - New UI languages as separate files: German, French, Spanish, Portuguese (Brazil), Italian, Russian, Chinese

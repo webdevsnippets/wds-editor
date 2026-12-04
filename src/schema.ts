@@ -2,6 +2,7 @@ import { Schema, type NodeSpec, type MarkSpec, type DOMOutputSpec, type Attrs } 
 import { addListNodes } from 'prosemirror-schema-list';
 import { tableNodes } from 'prosemirror-tables';
 import { safeUrl } from './sanitize';
+import { videoNode } from './video';
 import { textColorFromCss, highlightFromCss, normalizeColor } from './color';
 
 export type Align = 'left' | 'center' | 'right' | 'justify';
@@ -176,6 +177,9 @@ const nodes: Record<string, NodeSpec> = {
       return ['figure', style ? { style } : {}, ['img', imgDomAttrs(node.attrs, false)], ['figcaption', 0]];
     }
   },
+
+  /** YouTube / Vimeo player (<iframe>); other iframes are dropped. */
+  video: videoNode,
 
   hard_break: {
     inline: true,

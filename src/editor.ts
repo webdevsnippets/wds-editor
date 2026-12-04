@@ -7,7 +7,7 @@ import { parseHtml, serializeHtml, isEmptyDoc, formatHtml } from './html';
 import { markdownShortcuts, editorKeymap, baseKeys, placeholder, uploadPlaceholders, uploadKey, findUploadPlaceholder } from './plugins';
 import { createToolbar, DEFAULT_TOOLBAR } from './toolbar';
 import { DEFAULT_TEXT_COLORS, DEFAULT_HIGHLIGHT_COLORS, normalizeColor, type Swatch } from './color';
-import { markColor, setMarkColor, linkRange, selectedImage, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
+import { markColor, setMarkColor, linkRange, selectedImage, selectedVideo, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
 import {
   tableEditing, isInTable, addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn,
   toggleHeaderRow, toggleHeaderColumn, mergeCells, splitCell, deleteTable
@@ -22,8 +22,12 @@ import { cleanPastedHtml, normalizeLinkInput, safeUrl } from './sanitize';
 import { openDialog } from './ui/dialog';
 import { FileApi, isImage, type FileItem, type FileManagerOptions } from './filemanager/api';
 import { FileManager } from './filemanager/ui';
+import { siteStyles } from './contentcss';
+import { VideoView, videoEmbedUrl } from './video';
+import { FindPanel, findPlugin } from './find';
+import { Autosave, type AutosaveOptions } from './autosave';
 
-export type { FileManagerOptions, FileItem };
+export type { FileManagerOptions, FileItem, AutosaveOptions };
 
 export type Theme = 'light' | 'dark' | 'auto';
 
@@ -54,8 +58,22 @@ export interface WDSEditorOptions {
   readOnly?: boolean;
   /** Color palettes: hex colors or {color, name}. Defaults: 10 text colors, 6 highlight colors. */
   colors?: { text?: Array<string | Swatch>; highlight?: Array<string | Swatch> };
+  /**
+   * Stylesheet URLs of the site where the HTML is published (your site CSS, Bootstrap from a CDN, a compiled Tailwind file).
+   * The content area is shown with them and the rest of the page is not affected. See README "Site styles".
+   */
+  contentCss?: string | string[];
+  /** CSS text for the content area, scoped like contentCss. */
+  contentStyle?: string;
+  /** Classes for the content element: "prose" for Tailwind Typography, or the class your site puts around articles. */
+  contentClass?: string;
   /** Enables the file manager (image / file buttons, paste and drop uploads). See README "File manager". */
   fileManager?: FileManagerOptions;
+  /**
+   * Keeps a draft in localStorage and offers to restore it when the page is opened again.
+   * true, or { key, delay, expires }. Submitting the form removes the draft. See README "Autosave".
+   */
+  autosave?: boolean | AutosaveOptions;
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
@@ -122,9 +140,14 @@ export class WDSEditor {
   private readonly listeners = new Map<EditorEvent, Set<Listener>>();
   private readonly originalContent: string;
   private readonly fileManager: FileManager | null;
+  private readonly findPanel: FindPanel;
+  private readonly autosave: Autosave | null;
   private notice: HTMLElement | null = null;
   private noticeTimer = 0;
-  private readonly onFormSubmit = () => this.syncTarget();
+  private readonly onFormSubmit = () => {
+    this.syncTarget();
+    this.autosave?.clear();
+  };
   private readonly onKeydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.fullscreen) this.toggleFullscreen();
   };
@@ -183,7 +206,8 @@ export class WDSEditor {
       doc: parseHtml(initial),
       plugins: [
         tableEditing(),
-        keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell }),
+        keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, 'Mod-f': () => (this.openFind(), true) }),
+        findPlugin(),
         markdownShortcuts(),
         editorKeymap({ link: () => (this.openLinkDialog(), true) }),
         baseKeys(),
@@ -195,6 +219,13 @@ export class WDSEditor {
       ]
     });
 
+    // Site styles: the editor's own typography steps aside and the content uses the site's CSS
+    const site = siteStyles({ css: options.contentCss, style: options.contentStyle });
+    if (site || options.contentClass !== undefined) this.root.classList.add('wds-site-styles');
+    // The scope class sits on the wrapper, so selectors like ".prose h2" match the content element and its children
+    if (site) this.contentWrap.classList.add(site.className);
+    const contentClass = ['wds-content', options.contentClass?.trim()].filter(Boolean).join(' ');
+
     const imageHooks: ImageViewHooks = {
       onEdit: () => this.openImageUrlDialog(),
       resizeLabel: this.t.resizeImage,
@@ -205,7 +236,7 @@ export class WDSEditor {
       state,
       editable: () => !this.readOnly,
       attributes: {
-        class: 'wds-content',
+        class: contentClass,
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': this.t.editorLabel
@@ -238,7 +269,8 @@ export class WDSEditor {
       },
       nodeViews: {
         image: (node, view, getPos) => new ImageView(node, view, getPos, imageHooks),
-        figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks)
+        figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks),
+        video: (node) => new VideoView(node, () => this.openVideoDialog())
       },
       handleDOMEvents: {
         focus: () => (this.root.classList.add('is-focused'), this.emit('focus'), false),
@@ -251,7 +283,18 @@ export class WDSEditor {
     if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
       this.root.append(this.toolbar.element);
     }
-    this.root.append(this.contentWrap);
+    this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
+    this.root.append(this.findPanel.element, this.contentWrap);
+    this.autosave = options.autosave
+      ? new Autosave(
+          options.autosave === true ? {} : options.autosave,
+          `${location.pathname}#${target.id || target.getAttribute('name') || 'editor'}`,
+          this.root,
+          this.contentWrap,
+          this.t,
+          (html) => this.setHTML(html)
+        )
+      : null;
 
     const status = document.createElement('div');
     status.className = 'wds-statusbar';
@@ -284,6 +327,7 @@ export class WDSEditor {
 
     instances.set(target, this);
     this.lastHtml = this.getHTML();
+    this.autosave?.check(this.lastHtml);
     this.syncTarget();
     this.refresh();
     this.emit('init');
@@ -370,6 +414,7 @@ export class WDSEditor {
       this.root.classList.remove('is-source');
       this.view.focus();
     } else {
+      this.findPanel.close();
       this.sourceArea.value = formatHtml(serializeHtml(this.view.state.doc));
       this.sourceMode = true;
       this.view.dom.hidden = true;
@@ -378,6 +423,26 @@ export class WDSEditor {
       this.sourceArea.focus();
     }
     this.refresh();
+  }
+
+  /** Removes the autosave draft, e.g. after saving with fetch instead of a form submit. */
+  clearDraft(): void {
+    this.autosave?.clear();
+  }
+
+  /** Opens the find and replace bar (Ctrl+F / Cmd+F inside the editor). */
+  openFind(): void {
+    if (this.sourceMode) return;
+    this.findPanel.open();
+    this.refresh();
+  }
+
+  closeFind(): void {
+    this.findPanel.close();
+  }
+
+  isFindOpen(): boolean {
+    return this.findPanel.isOpen;
   }
 
   isFullscreen(): boolean {
@@ -439,6 +504,52 @@ export class WDSEditor {
   removeLink(): void {
     const range = linkRange(this.view.state);
     if (range) this.dispatch(this.view.state.tr.removeMark(range.from, range.to, schema.marks.link));
+  }
+
+  // ---------- video ----------
+
+  /**
+   * Inserts a YouTube or Vimeo video (watch page, short link or embed URL) at the cursor.
+   * Returns false for other addresses.
+   */
+  insertVideo(url: string, options: { title?: string; width?: number | null } = {}): boolean {
+    const src = videoEmbedUrl(url);
+    if (!src || this.readOnly || this.sourceMode) return false;
+    const node = schema.nodes.video.create({ src, title: options.title?.trim() ?? '', width: options.width ?? null });
+    const tr = this.view.state.tr.replaceSelectionWith(node);
+    this.dispatch(tr.scrollIntoView());
+    return true;
+  }
+
+  /** Video button: edits the selected video or asks for a YouTube / Vimeo address. */
+  openVideoDialog(): void {
+    if (this.readOnly || this.sourceMode) return;
+    const t = this.t;
+    const current = selectedVideo(this.view.state);
+    const attrs = current?.node.attrs ?? {};
+    openDialog(this.root, {
+      title: current ? t.videoEdit : t.video,
+      closeLabel: t.close,
+      submitLabel: current ? t.save : t.insert,
+      cancelLabel: t.cancel,
+      fields: [
+        { name: 'url', label: t.videoUrl, type: 'url', value: (attrs.src as string) ?? '', placeholder: 'https://www.youtube.com/watch?v=…', hint: t.videoHint },
+        { name: 'title', label: t.videoTitle, type: 'text', value: (attrs.title as string) ?? '' },
+        { name: 'width', label: t.imageWidth, type: 'number', value: attrs.width ? String(attrs.width) : '', placeholder: '560' }
+      ],
+      validate: (values) => (videoEmbedUrl(String(values.url)) ? null : t.videoInvalid),
+      onSubmit: (values) => {
+        const width = parseInt(String(values.width), 10);
+        const next = { src: videoEmbedUrl(String(values.url))!, title: String(values.title).trim(), width: width > 0 ? Math.min(width, 4000) : null };
+        if (current) {
+          const tr = this.view.state.tr.setNodeMarkup(current.pos, undefined, next);
+          this.dispatch(tr.setSelection(NodeSelection.create(tr.doc, current.pos)).scrollIntoView());
+        } else {
+          this.insertVideo(next.src, next);
+        }
+      },
+      onClose: () => this.view.focus()
+    });
   }
 
   // ---------- images and files ----------
@@ -699,6 +810,7 @@ export class WDSEditor {
     const html = this.getHTML();
     this.destroyed = true;
     window.clearTimeout(this.noticeTimer);
+    this.autosave?.destroy();
     closeMenus();
     this.view.destroy();
     document.removeEventListener('keydown', this.onKeydown);
@@ -726,6 +838,7 @@ export class WDSEditor {
       if (html !== this.lastHtml) {
         this.lastHtml = html;
         this.syncTarget(html);
+        this.autosave?.schedule(html);
         this.options.onChange?.(html, this);
         this.emit('change');
       }
@@ -742,6 +855,7 @@ export class WDSEditor {
     this.view.updateState(state);
     this.lastHtml = serializeHtml(state.doc);
     this.syncTarget(this.lastHtml);
+    this.autosave?.schedule(this.lastHtml);
     this.options.onChange?.(this.lastHtml, this);
     this.emit('change');
   }
@@ -753,6 +867,7 @@ export class WDSEditor {
   private refresh(): void {
     const state = this.view.state;
     this.toolbar.update(state);
+    this.findPanel?.update(state, !this.readOnly);
     if (this.counter) {
       const text = this.getText();
       const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;

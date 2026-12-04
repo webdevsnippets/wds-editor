@@ -4,7 +4,7 @@ import { isInTable } from 'prosemirror-tables';
 import { schema } from './schema';
 import {
   markActive, currentBlock, setBlock, toggle, toggleList, indent, outdent, toggleBlockquote, inside,
-  setAlign, currentAlign, nearestList, insertHorizontalRule, clearFormatting, linkRange, selectedImage, markColor, type BlockKind
+  setAlign, currentAlign, nearestList, insertHorizontalRule, clearFormatting, linkRange, selectedImage, selectedVideo, markColor, type BlockKind
 } from './commands';
 import type { Messages, MessageKey } from './i18n';
 import { icons } from './ui/icons';
@@ -65,6 +65,8 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   link: { type: 'button', label: 'link', icon: icons.link, shortcut: 'Mod+K', run: (e) => e.openLinkDialog(), active: (s) => !!linkRange(s) },
   image: { type: 'button', label: 'image', icon: icons.image, run: (e) => e.openImageDialog(), active: (s) => !!selectedImage(s) },
   file: { type: 'button', label: 'file', icon: icons.file, run: (e) => e.openFileManager('file'), available: (e) => e.hasFileManager() },
+  video: { type: 'button', label: 'video', icon: icons.video, run: (e) => e.openVideoDialog(), active: (s) => !!selectedVideo(s) },
+  find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
   table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
   blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
   bulletList: { type: 'button', label: 'bulletList', icon: icons.bulletList, run: cmd(toggleList(schema.nodes.bullet_list)), active: (s) => nearestList(s) === schema.nodes.bullet_list },
@@ -86,7 +88,7 @@ export const DEFAULT_TOOLBAR = [
   'undo', 'redo', '|',
   'blocks', '|',
   'bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'highlight', '|',
-  'link', 'image', 'file', 'table', 'blockquote', 'bulletList', 'orderedList', 'outdent', 'indent', '|',
+  'link', 'image', 'file', 'video', 'table', 'blockquote', 'bulletList', 'orderedList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', '|',
   'hr', 'clear', 'pasteText', '|',
   'source', 'fullscreen'

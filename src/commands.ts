@@ -167,6 +167,12 @@ export function linkRange(state: EditorState): { from: number; to: number; href:
 }
 
 /** The selected image or figure (click on an image selects it). */
+/** The selected video node, if any. */
+export function selectedVideo(state: EditorState): { pos: number; node: PMNode } | null {
+  const sel = state.selection;
+  return sel instanceof NodeSelection && sel.node.type === schema.nodes.video ? { pos: sel.from, node: sel.node } : null;
+}
+
 export function selectedImage(state: EditorState): { pos: number; attrs: Record<string, unknown>; figure: boolean; node: PMNode } | null {
   const sel = state.selection;
   if (sel instanceof NodeSelection && (sel.node.type === schema.nodes.image || sel.node.type === schema.nodes.figure)) {

@@ -53,11 +53,15 @@ const editor = WDSEditor.init({ selector: '#content', language: 'en' });
 | `branding` | `true` | Shows the "Powered by WDS Editor" link. |
 | `wordCount` | `true` | Shows the word and character counter. |
 | `readOnly` | `false` | Starts in read-only mode. |
+| `contentCss` | – | Stylesheet URL(s) of your site, so the content looks like the published page. See "Site styles". |
+| `contentClass` | – | Classes for the content element, e.g. `"prose"` (Tailwind Typography). |
+| `contentStyle` | – | Extra CSS for the content area. |
+| `autosave` | `false` | `true` or `{ key, delay, expires }`: keeps a draft in localStorage. See "Autosave". |
 | `fileManager` | – | Enables the file manager, see below. |
 | `colors` | built-in palettes | `{ text: ['#dc2626', ...], highlight: ['#fef08a', ...] }`, hex colors only. |
 | `onChange` | – | `(html, editor) => void` |
 
-Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file table blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText source fullscreen`.
+Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file video table blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText find source fullscreen`. `find` is not in the default toolbar; `Ctrl+F` opens it anyway.
 
 ## Languages
 
@@ -88,6 +92,57 @@ Codes: `de fr es pt it ru zh ja ar`. Region codes fall back to the language (`"d
 languages fall back to English. With `language: 'ar'` the editor switches to right-to-left: the toolbar, menus, lists
 and arrow keys follow the direction, and "align right" becomes the default alignment. The HTML source view stays
 left-to-right. Missing keys in your own language objects fall back to English.
+
+## Site styles (Bootstrap, Tailwind, your own CSS)
+
+By default the editor uses its own neutral typography. Give it the stylesheets of the site where the HTML is published
+and the content area looks exactly like the page: headings, fonts, colors, spacing.
+
+```js
+// Bootstrap
+WDSEditor.init({
+  selector: '#content',
+  contentCss: 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'
+});
+
+// Tailwind CSS with the Typography plugin: your compiled CSS file and the prose class
+WDSEditor.init({ selector: '#content', contentCss: '/css/site.css', contentClass: 'prose' });
+
+// Your site CSS, plus the class your templates put around articles
+WDSEditor.init({ selector: '#content', contentCss: ['/css/site.css'], contentClass: 'article-body' });
+```
+
+- Every rule is scoped to the editor content, so the stylesheet does not change the rest of the page (your admin
+  panel keeps its own look). `:root`, `html` and `body` rules apply to the content area.
+- The files are loaded with `fetch`: same origin, or a CDN that sends CORS headers (jsDelivr, unpkg, cdnjs).
+  A strict `connect-src` Content Security Policy must allow that host. `@import` rules are skipped; list each file.
+- When the page already loads the site CSS, `contentClass` alone is enough: it switches off the editor's own
+  typography so the page styles show.
+- Tailwind's preflight removes list bullets and heading sizes; use the Typography plugin (`prose`) for article content.
+
+## Video
+
+The video button embeds YouTube and Vimeo videos from a watch page, a short link (`youtu.be`), a Shorts link or
+pasted embed code. The output is a responsive `<iframe>`; YouTube uses the privacy-enhanced `youtube-nocookie.com`
+player. Any other iframe is removed from loaded and pasted HTML. Pages that show the HTML with a Content Security
+Policy need `frame-src https://www.youtube-nocookie.com https://player.vimeo.com`.
+
+## Find and replace
+
+`Ctrl+F` (`Cmd+F` on macOS) inside the editor, or the `find` toolbar item, opens a find and replace bar with
+"match case", next / previous and "replace all" (one undo step).
+
+## Autosave
+
+```js
+WDSEditor.init({ selector: '#content', autosave: { key: 'post-42' } });
+```
+
+The content is saved in the browser (localStorage) one second after each change. When the page is opened again with a
+different content, a bar offers to restore or discard the draft. Submitting the form removes it; after saving with
+`fetch`, call `editor.clearDraft()`. Use one `key` per document; the default is the page path plus the textarea id or
+name. Drafts older than `expires` days (default 7) are ignored. Drafts stay on the user's device and are never sent
+anywhere.
 
 ## Tables, images and paste
 
@@ -168,6 +223,9 @@ editor.insertHTML('<strong>at cursor</strong>');
 editor.insertImage({ src: '/img/a.jpg', alt: 'A', width: 400, align: 'center' });
 editor.insertImage({ src: '/img/b.jpg', alt: 'B', caption: true });   // <figure>
 editor.openFileManager('image');   // or 'file'
+editor.insertVideo('https://youtu.be/…', { title: 'Demo', width: 640 });
+editor.openFind();
+editor.clearDraft();               // autosave: after saving with fetch
 editor.togglePlainPaste(true);
 editor.getText();
 editor.isEmpty();
@@ -187,7 +245,7 @@ WDSEditor.version;
 
 ## Keyboard and markdown shortcuts
 
-`Ctrl+B / I / U`, `Ctrl+K` (link), `Ctrl+Z / Y`, `Tab / Shift+Tab` in lists.
+`Ctrl+B / I / U`, `Ctrl+K` (link), `Ctrl+F` (find and replace), `Ctrl+Z / Y`, `Tab / Shift+Tab` in lists.
 Typing `# ` … `#### ` makes a heading, `> ` a quote, `- ` or `1. ` a list, three backticks a code block and `---` a rule.
 
 ## Security
