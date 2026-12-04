@@ -3,6 +3,7 @@ import { addListNodes } from 'prosemirror-schema-list';
 import { tableNodes } from 'prosemirror-tables';
 import { safeUrl } from './sanitize';
 import { videoNode } from './video';
+import { shortcodeNode } from './shortcode';
 import { textColorFromCss, highlightFromCss, normalizeColor } from './color';
 
 export type Align = 'left' | 'center' | 'right' | 'justify';
@@ -180,6 +181,9 @@ const nodes: Record<string, NodeSpec> = {
 
   /** YouTube / Vimeo player (<iframe>); other iframes are dropped. */
   video: videoNode,
+
+  /** [gallery id="3"]: kept as text in the HTML, shown as a chip (shortcodes option). */
+  shortcode: shortcodeNode,
 
   hard_break: {
     inline: true,

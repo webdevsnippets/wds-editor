@@ -138,5 +138,22 @@
   "replacedCount": "{count} 件を置換しました",
   "draftFound": "{time} の未保存の下書きが見つかりました。",
   "draftRestore": "下書きを復元",
-  "draftDiscard": "破棄"
+  "draftDiscard": "破棄",
+  "emoji": "絵文字",
+  "emojiSearch": "絵文字を検索",
+  "emojiRecent": "最近使用したもの",
+  "emojiSmileys": "スマイリー",
+  "emojiPeople": "人と身ぶり",
+  "emojiNature": "動物と自然",
+  "emojiFood": "食べ物と飲み物",
+  "emojiTravel": "旅行と場所",
+  "emojiActivities": "アクティビティ",
+  "emojiObjects": "オブジェクト",
+  "emojiSymbols": "記号",
+  "template": "テンプレートを挿入",
+  "templateEmpty": "テンプレートがありません。",
+  "templateLoadFailed": "テンプレートを読み込めませんでした。",
+  "shortcode": "ショートコード",
+  "shortcodeEdit": "ショートコードを編集",
+  "shortcodeInvalid": "ショートコードは角括弧で囲んで入力してください。例: [gallery id=\"3\"]"
 }

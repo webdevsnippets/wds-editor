@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (2026-12-04)
+
+- Emoji picker: new `emoji` toolbar button with search, eight categories and recently used emoji.
+- Templates: `templates` option and `template` toolbar button; dialog with live preview, inline HTML or a URL loaded
+  on demand. Templates are inserted as whole blocks (`editor.insertBlocks`).
+- Shortcodes: `shortcodes` option shows configured codes such as `[gallery id="3"]` as chips that cannot be broken by
+  accident; the HTML keeps them as plain text. `shortcode` toolbar button and `editor.insertShortcode`.
+- The word counter includes shortcode text.
+- 17 new UI texts in all 11 languages.
+
 ## 1.2.0 (2026-12-04)
 
 - Site styles: `contentCss`, `contentClass` and `contentStyle` show the content with your site's CSS (Bootstrap,

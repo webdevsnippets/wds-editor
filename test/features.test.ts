@@ -121,3 +121,69 @@ describe('editor options', () => {
     expect(make({ autosave: { key: 'b' } }).root.querySelector('.wds-draft')).toBeNull();
   });
 });
+
+describe('1.3.0: emoji, templates, shortcodes', () => {
+  let editor: WDSEditor | null = null;
+  afterEach(() => {
+    editor?.destroy();
+    editor = null;
+    document.body.innerHTML = '';
+  });
+  const make = (options: Record<string, unknown>, html = '<p>x</p>') => {
+    document.body.innerHTML = `<textarea id="c">${html}</textarea>`;
+    editor = WDSEditor.init({ selector: '#c', language: 'en', ...options });
+    return editor;
+  };
+
+  it('searches emoji by keyword prefixes', async () => {
+    const { searchEmoji, emojiData, EMOJI_CATEGORIES } = await import('../src/emoji-data');
+    expect(searchEmoji('heart red').map((e) => e.emoji)).toEqual(['❤️']);
+    expect(searchEmoji('thu').map((e) => e.emoji)).toContain('👍');
+    expect(searchEmoji('')).toEqual([]);
+    for (const c of EMOJI_CATEGORIES) expect(emojiData()[c].length).toBeGreaterThan(40);
+  });
+
+  it('turns configured shortcodes into chips and keeps them as text in the HTML', () => {
+    const html = '<p>A [gallery id="3"] B [button url="/x"]Buy[/button] [note] <code>[gallery]</code></p>';
+    const e = make({ shortcodes: ['gallery', { name: 'button' }] }, html);
+    expect([...e.root.querySelectorAll('.wds-shortcode')].map((el) => el.textContent)).toEqual(['[gallery id="3"]', '[button url="/x"]', '[/button]']);
+    expect(e.getHTML()).toBe(html);
+    expect(e.getText()).toContain('[gallery id="3"]');
+  });
+
+  it('converts shortcodes added later and leaves them alone without the option', () => {
+    const e = make({ shortcodes: ['gallery'] });
+    e.insertShortcode('[gallery ids="1,2"]');
+    expect(e.root.querySelectorAll('.wds-shortcode')).toHaveLength(1);
+    e.setHTML('<p>[gallery]</p><p>[gallery]</p>');
+    expect(e.root.querySelectorAll('.wds-shortcode')).toHaveLength(2);
+    editor!.destroy();
+    const plain = make({}, '<p>[gallery]</p>');
+    expect(plain.root.querySelectorAll('.wds-shortcode')).toHaveLength(0);
+    expect(plain.getHTML()).toBe('<p>[gallery]</p>');
+  });
+
+  it('shows the template and shortcode buttons only when configured', () => {
+    let e = make({});
+    expect(e.root.querySelector('[data-item=template]')).toBeNull();
+    expect(e.root.querySelector('[data-item=shortcode]')).toBeNull();
+    expect(e.root.querySelector('[data-item=emoji]')).not.toBeNull();
+    editor!.destroy();
+    e = make({ templates: [{ title: 'A', html: '<p>a</p>' }], shortcodes: ['gallery'] });
+    expect(e.root.querySelector('[data-item=template]')).not.toBeNull();
+    expect(e.root.querySelector('[data-item=shortcode]')).not.toBeNull();
+  });
+
+  it('inserts blocks after the current paragraph or in place of an empty one', () => {
+    // jsdom has no layout; scrollIntoView needs these
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) };
+    Range.prototype.getClientRects ??= () => [rect] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect ??= () => rect as DOMRect;
+    const e = make({}, '<p>Intro</p>');
+    e.insertBlocks('<h2>Title</h2><p>Body</p>');
+    expect(e.getHTML()).toBe('<p>Intro</p><h2>Title</h2><p>Body</p>');
+    e.setHTML('<p></p>');
+    e.insertBlocks('<h2>Only</h2>');
+    expect(e.getHTML()).toBe('<h2>Only</h2>');
+  });
+});

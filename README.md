@@ -56,12 +56,14 @@ const editor = WDSEditor.init({ selector: '#content', language: 'en' });
 | `contentCss` | – | Stylesheet URL(s) of your site, so the content looks like the published page. See "Site styles". |
 | `contentClass` | – | Classes for the content element, e.g. `"prose"` (Tailwind Typography). |
 | `contentStyle` | – | Extra CSS for the content area. |
+| `templates` | – | `[{ title, description, html }]` or `{ title, url }`: content for the template button. |
+| `shortcodes` | – | `['gallery', { name: 'button', label: 'Button', insert: '[button url=""]Text[/button]' }]` |
 | `autosave` | `false` | `true` or `{ key, delay, expires }`: keeps a draft in localStorage. See "Autosave". |
 | `fileManager` | – | Enables the file manager, see below. |
 | `colors` | built-in palettes | `{ text: ['#dc2626', ...], highlight: ['#fef08a', ...] }`, hex colors only. |
 | `onChange` | – | `(html, editor) => void` |
 
-Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file video table blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText find source fullscreen`. `find` is not in the default toolbar; `Ctrl+F` opens it anyway.
+Toolbar items: `undo redo blocks bold italic underline strike code textColor highlight link image file video emoji table template shortcode blockquote bulletList orderedList outdent indent alignLeft alignCenter alignRight alignJustify hr clear pasteText find source fullscreen`. `find` is not in the default toolbar; `Ctrl+F` opens it anyway. `template` and `shortcode` only appear when their option is set.
 
 ## Languages
 
@@ -144,6 +146,40 @@ different content, a bar offers to restore or discard the draft. Submitting the 
 name. Drafts older than `expires` days (default 7) are ignored. Drafts stay on the user's device and are never sent
 anywhere.
 
+## Emoji
+
+The emoji button opens a picker with search (English keywords), eight categories and the recently used emoji.
+Emoji are inserted as text, so they work in any HTML.
+
+## Templates
+
+```js
+WDSEditor.init({
+  selector: '#content',
+  templates: [
+    { title: 'Product review', description: 'Title, rating, pros and cons', html: '<h2>Product</h2><p>Rating: 4/5</p>' },
+    { title: 'Press release', url: '/templates/press-release.html' }   // loaded when chosen
+  ]
+});
+```
+
+The template button opens a dialog with a live preview. The template is inserted as whole blocks after the paragraph
+with the cursor (or in place of an empty one). Template HTML goes through the same schema as everything else, so
+scripts and unknown tags are removed. API: `editor.openTemplates()`, `editor.insertBlocks(html)`.
+
+## Shortcodes
+
+```js
+WDSEditor.init({
+  selector: '#content',
+  shortcodes: ['gallery', { name: 'button', label: 'Button', insert: '[button url=""]Click me[/button]' }]
+});
+```
+
+`[gallery id="3"]`, `[button url="/x"]` and `[/button]` become small chips that cannot be broken by typing; double
+click one to edit it. The HTML keeps them as plain text, so your CMS renders them as before. Only the configured names
+are recognized, and codes inside inline code stay text. API: `editor.insertShortcode('[gallery id="3"]')`.
+
 ## Tables, images and paste
 
 - **Tables:** the table button shows a size picker; inside a table it opens the row / column menu
@@ -225,6 +261,9 @@ editor.insertImage({ src: '/img/b.jpg', alt: 'B', caption: true });   // <figure
 editor.openFileManager('image');   // or 'file'
 editor.insertVideo('https://youtu.be/…', { title: 'Demo', width: 640 });
 editor.openFind();
+editor.openTemplates();
+editor.insertBlocks('<h2>Title</h2><p>Text</p>');
+editor.insertShortcode('[gallery id="3"]');
 editor.clearDraft();               // autosave: after saving with fetch
 editor.togglePlainPaste(true);
 editor.getText();

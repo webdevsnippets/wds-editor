@@ -268,3 +268,158 @@ export function showColorPicker(
   place();
   (grid.querySelector<HTMLButtonElement>('.is-current') ?? grid.querySelector<HTMLButtonElement>('.wds-swatch'))?.focus();
 }
+
+const RECENT_KEY = 'wds-editor:emoji-recent';
+
+function recentEmoji(): string[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((e): e is string => typeof e === 'string').slice(0, 24) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberEmoji(emoji: string): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([emoji, ...recentEmoji().filter((e) => e !== emoji)].slice(0, 24)));
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Emoji picker: search, category tabs, recently used. Arrow keys move in the grid, Enter inserts. */
+export function showEmojiPicker(
+  anchor: HTMLElement,
+  host: HTMLElement,
+  options: {
+    label: string;
+    searchLabel: string;
+    recentLabel: string;
+    noResults: string;
+    categories: Array<{ id: string; label: string; icon: string; items: Array<{ emoji: string; keywords: string }> }>;
+    search: (query: string) => Array<{ emoji: string; keywords: string }>;
+    onPick: (emoji: string) => void;
+  }
+): void {
+  const { popup, place, close } = createPopup(anchor, host, 'wds-emoji-picker');
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-label', options.label);
+
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.className = 'wds-input wds-emoji-search';
+  input.placeholder = options.searchLabel;
+  input.setAttribute('aria-label', options.searchLabel);
+
+  const recent = recentEmoji();
+  const tabs = [
+    ...(recent.length ? [{ id: 'recent', label: options.recentLabel, icon: '🕘', items: recent.map((emoji) => ({ emoji, keywords: '' })) }] : []),
+    ...options.categories
+  ];
+  const tabBar = document.createElement('div');
+  tabBar.className = 'wds-emoji-tabs';
+  tabBar.setAttribute('role', 'tablist');
+  const grid = document.createElement('div');
+  grid.className = 'wds-emoji-grid';
+  const empty = document.createElement('p');
+  empty.className = 'wds-emoji-empty';
+  empty.textContent = options.noResults;
+  empty.hidden = true;
+
+  const pick = (emoji: string) => {
+    rememberEmoji(emoji);
+    close();
+    options.onPick(emoji);
+  };
+
+  const render = (items: Array<{ emoji: string; keywords: string }>) => {
+    grid.replaceChildren(
+      ...items.map((item) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'wds-emoji';
+        button.textContent = item.emoji;
+        const name = item.keywords.split(' ')[0];
+        if (name) {
+          button.title = name;
+          button.setAttribute('aria-label', name);
+        }
+        button.addEventListener('mousedown', (e) => e.preventDefault());
+        button.addEventListener('click', () => pick(item.emoji));
+        return button;
+      })
+    );
+    grid.scrollTop = 0;
+    empty.hidden = items.length > 0;
+  };
+
+  let active = 0;
+  const select = (index: number) => {
+    active = index;
+    tabBar.querySelectorAll('button').forEach((b, i) => {
+      b.setAttribute('aria-selected', String(i === index));
+      b.classList.toggle('is-active', i === index);
+    });
+    render(tabs[index].items);
+  };
+  tabs.forEach((tab, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wds-emoji-tab';
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-label', tab.label);
+    button.title = tab.label;
+    button.textContent = tab.icon;
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    button.addEventListener('click', () => {
+      input.value = '';
+      select(index);
+    });
+    tabBar.append(button);
+  });
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    tabBar.classList.toggle('is-searching', !!q);
+    if (q) render(options.search(q));
+    else select(active);
+  });
+
+  const COLS = 8;
+  popup.addEventListener('keydown', (e) => {
+    const buttons = [...grid.querySelectorAll<HTMLButtonElement>('.wds-emoji')];
+    if (e.target === input) {
+      if ((e.key === 'ArrowDown' || e.key === 'Enter') && buttons.length) {
+        e.preventDefault();
+        if (e.key === 'Enter') pick(buttons[0].textContent!);
+        else buttons[0].focus();
+      }
+      return;
+    }
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    const rtl = isRtlElement(popup);
+    let next = -1;
+    if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) next = Math.min(buttons.length - 1, index + 1);
+    else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) next = Math.max(0, index - 1);
+    else if (e.key === 'ArrowDown') next = Math.min(buttons.length - 1, index + COLS);
+    else if (e.key === 'ArrowUp') {
+      if (index < COLS) {
+        e.preventDefault();
+        input.focus();
+        return;
+      }
+      next = index - COLS;
+    }
+    if (next >= 0) {
+      e.preventDefault();
+      buttons[next].focus();
+    }
+  });
+
+  popup.append(input, tabBar, grid, empty);
+  select(0);
+  place();
+  input.focus();
+}

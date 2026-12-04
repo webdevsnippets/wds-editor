@@ -138,7 +138,24 @@ export const en = {
   replacedCount: '{count} replaced',
   draftFound: 'An unsaved draft from {time} was found.',
   draftRestore: 'Restore draft',
-  draftDiscard: 'Discard'
+  draftDiscard: 'Discard',
+  emoji: 'Emoji',
+  emojiSearch: 'Search emoji',
+  emojiRecent: 'Recently used',
+  emojiSmileys: 'Smileys',
+  emojiPeople: 'People and gestures',
+  emojiNature: 'Animals and nature',
+  emojiFood: 'Food and drink',
+  emojiTravel: 'Travel and places',
+  emojiActivities: 'Activities',
+  emojiObjects: 'Objects',
+  emojiSymbols: 'Symbols',
+  template: 'Insert template',
+  templateEmpty: 'No templates.',
+  templateLoadFailed: 'The template could not be loaded.',
+  shortcode: 'Shortcode',
+  shortcodeEdit: 'Edit shortcode',
+  shortcodeInvalid: 'Write the shortcode in square brackets, for example [gallery id="3"].'
 };
 
 export type Messages = typeof en;
@@ -284,7 +301,24 @@ export const tr: Messages = {
   replacedCount: '{count} yer değiştirildi',
   draftFound: '{time} tarihli kaydedilmemiş bir taslak bulundu.',
   draftRestore: 'Taslağı geri yükle',
-  draftDiscard: 'Sil'
+  draftDiscard: 'Sil',
+  emoji: 'Emoji',
+  emojiSearch: 'Emoji ara',
+  emojiRecent: 'Son kullanılanlar',
+  emojiSmileys: 'Yüz ifadeleri',
+  emojiPeople: 'İnsanlar ve hareketler',
+  emojiNature: 'Hayvanlar ve doğa',
+  emojiFood: 'Yiyecek ve içecek',
+  emojiTravel: 'Seyahat ve yerler',
+  emojiActivities: 'Etkinlikler',
+  emojiObjects: 'Nesneler',
+  emojiSymbols: 'Semboller',
+  template: 'Şablon ekle',
+  templateEmpty: 'Şablon yok.',
+  templateLoadFailed: 'Şablon yüklenemedi.',
+  shortcode: 'Kısa kod',
+  shortcodeEdit: 'Kısa kodu düzenle',
+  shortcodeInvalid: 'Kısa kodu köşeli parantez içinde yazın, örneğin [gallery id="3"].'
 };
 
 const builtIn: Record<string, Messages> = { en, tr };

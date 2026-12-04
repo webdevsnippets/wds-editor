@@ -1,6 +1,6 @@
 {
   "name": "wds-editor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Free, open source WYSIWYG HTML editor with a built-in file manager that works from a simple JSON list.",
   "keywords": [
     "wysiwyg",
@@ -17,7 +17,10 @@
     "tailwind",
     "video-embed",
     "autosave",
-    "find-replace"
+    "find-replace",
+    "emoji",
+    "templates",
+    "shortcodes"
   ],
   "homepage": "https://webdevsnippets.com/wds-editor",
   "repository": {
@@ -71,6 +74,7 @@
     "prosemirror-schema-list": "^1.5.1",
     "prosemirror-state": "^1.4.3",
     "prosemirror-tables": "^1.8.5",
+    "prosemirror-transform": "^1.12.7",
     "prosemirror-view": "^1.40.0"
   },
   "devDependencies": {

@@ -167,6 +167,12 @@ export function linkRange(state: EditorState): { from: number; to: number; href:
 }
 
 /** The selected image or figure (click on an image selects it). */
+/** The selected shortcode chip, if any. */
+export function selectedShortcode(state: EditorState): { pos: number; node: PMNode } | null {
+  const sel = state.selection;
+  return sel instanceof NodeSelection && sel.node.type === schema.nodes.shortcode ? { pos: sel.from, node: sel.node } : null;
+}
+
 /** The selected video node, if any. */
 export function selectedVideo(state: EditorState): { pos: number; node: PMNode } | null {
   const sel = state.selection;

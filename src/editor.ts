@@ -7,7 +7,7 @@ import { parseHtml, serializeHtml, isEmptyDoc, formatHtml } from './html';
 import { markdownShortcuts, editorKeymap, baseKeys, placeholder, uploadPlaceholders, uploadKey, findUploadPlaceholder } from './plugins';
 import { createToolbar, DEFAULT_TOOLBAR } from './toolbar';
 import { DEFAULT_TEXT_COLORS, DEFAULT_HIGHLIGHT_COLORS, normalizeColor, type Swatch } from './color';
-import { markColor, setMarkColor, linkRange, selectedImage, selectedVideo, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
+import { markColor, setMarkColor, linkRange, selectedImage, selectedVideo, selectedShortcode, imageToFigure, figureToImage, insertTable, nextCellOrAddRow, previousCell } from './commands';
 import {
   tableEditing, isInTable, addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn,
   toggleHeaderRow, toggleHeaderColumn, mergeCells, splitCell, deleteTable
@@ -16,7 +16,10 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { keymap } from 'prosemirror-keymap';
 import { ImageView, FigureView, type ImageViewHooks } from './ui/imageview';
-import { showMenu, showTablePicker, showColorPicker, closeMenus, type MenuEntry } from './ui/menu';
+import { showMenu, showTablePicker, showColorPicker, showEmojiPicker, closeMenus, type MenuEntry } from './ui/menu';
+import { EMOJI_CATEGORIES, emojiData, searchEmoji } from './emoji-data';
+import { openTemplateDialog, type Template } from './ui/templates';
+import { normalizeShortcodes, shortcodePlugin, convertDocument, ShortcodeView, type ShortcodeDefinition } from './shortcode';
 import { resolveMessages, resolveLanguage, isRtl, addLanguage, format, type Messages } from './i18n';
 import { cleanPastedHtml, normalizeLinkInput, safeUrl } from './sanitize';
 import { openDialog } from './ui/dialog';
@@ -27,7 +30,7 @@ import { VideoView, videoEmbedUrl } from './video';
 import { FindPanel, findPlugin } from './find';
 import { Autosave, type AutosaveOptions } from './autosave';
 
-export type { FileManagerOptions, FileItem, AutosaveOptions };
+export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition };
 
 export type Theme = 'light' | 'dark' | 'auto';
 
@@ -69,6 +72,13 @@ export interface WDSEditorOptions {
   contentClass?: string;
   /** Enables the file manager (image / file buttons, paste and drop uploads). See README "File manager". */
   fileManager?: FileManagerOptions;
+  /**
+   * Shortcode names ("gallery") or { name, label, insert }. Matching [codes] are shown as chips that cannot be broken
+   * by accident; the HTML keeps them as text. The shortcode button inserts them.
+   */
+  shortcodes?: Array<string | ShortcodeDefinition>;
+  /** Content templates for the template button: { title, description?, html } or { title, url } (HTML loaded on demand). */
+  templates?: Template[];
   /**
    * Keeps a draft in localStorage and offers to restore it when the page is opened again.
    * true, or { key, delay, expires }. Submitting the form removes the draft. See README "Autosave".
@@ -142,6 +152,7 @@ export class WDSEditor {
   private readonly fileManager: FileManager | null;
   private readonly findPanel: FindPanel;
   private readonly autosave: Autosave | null;
+  private readonly shortcodes: ShortcodeDefinition[];
   private notice: HTMLElement | null = null;
   private noticeTimer = 0;
   private readonly onFormSubmit = () => {
@@ -201,10 +212,13 @@ export class WDSEditor {
     this.sourceArea.hidden = true;
     this.sourceArea.setAttribute('aria-label', this.t.sourceLabel);
 
-    const state = EditorState.create({
+    this.shortcodes = normalizeShortcodes(options.shortcodes);
+    const shortcodeNames = this.shortcodes.map((s) => s.name);
+    let state = EditorState.create({
       schema,
       doc: parseHtml(initial),
       plugins: [
+        ...(shortcodePlugin(schema, shortcodeNames) ? [shortcodePlugin(schema, shortcodeNames)!] : []),
         tableEditing(),
         keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, 'Mod-f': () => (this.openFind(), true) }),
         findPlugin(),
@@ -218,6 +232,7 @@ export class WDSEditor {
         dropCursor({ class: 'wds-dropcursor', color: false })
       ]
     });
+    if (shortcodeNames.length) state = state.apply(convertDocument(state.tr, schema, shortcodeNames).setMeta('addToHistory', false));
 
     // Site styles: the editor's own typography steps aside and the content uses the site's CSS
     const site = siteStyles({ css: options.contentCss, style: options.contentStyle });
@@ -270,7 +285,8 @@ export class WDSEditor {
       nodeViews: {
         image: (node, view, getPos) => new ImageView(node, view, getPos, imageHooks),
         figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks),
-        video: (node) => new VideoView(node, () => this.openVideoDialog())
+        video: (node) => new VideoView(node, () => this.openVideoDialog()),
+        shortcode: (node) => new ShortcodeView(node, () => this.openShortcodeDialog(), this.t.shortcodeEdit)
       },
       handleDOMEvents: {
         focus: () => (this.root.classList.add('is-focused'), this.emit('focus'), false),
@@ -357,7 +373,8 @@ export class WDSEditor {
 
   getText(): string {
     const doc = this.view.state.doc;
-    return doc.textBetween(0, doc.content.size, '\n\n', '\n');
+    // Line breaks and images count as a line break; shortcodes count with their text
+    return doc.textBetween(0, doc.content.size, '\n\n', (leaf) => (leaf.type.spec.leafText ? leaf.type.spec.leafText(leaf) : '\n'));
   }
 
   isEmpty(): boolean {
@@ -711,6 +728,113 @@ export class WDSEditor {
       columns: kind === 'textColor' ? 5 : 6,
       current: markColor(this.view.state, kind),
       onPick: (color) => this.exec(setMarkColor(kind, color))
+    });
+  }
+
+  // ---------- shortcodes ----------
+
+  hasShortcodes(): boolean {
+    return this.shortcodes.length > 0;
+  }
+
+  /** Inserts shortcode text ("[gallery id=\"3\"]") at the cursor; configured names become chips. */
+  insertShortcode(text: string): void {
+    if (this.readOnly || this.sourceMode || !text) return;
+    this.dispatch(this.view.state.tr.insertText(text).scrollIntoView());
+    this.view.focus();
+  }
+
+  /** Shortcode button: edits the selected shortcode, otherwise lists the configured shortcodes. */
+  openShortcodeMenu(anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode) return;
+    if (selectedShortcode(this.view.state)) return this.openShortcodeDialog();
+    showMenu(
+      anchor,
+      this.root,
+      this.shortcodes.map((def) => ({ label: def.label ?? def.name, run: () => this.insertShortcode(def.insert ?? `[${def.name}]`) })),
+      this.t.shortcode
+    );
+  }
+
+  /** Edits the text of the selected shortcode (double click on a chip). */
+  openShortcodeDialog(): void {
+    const current = selectedShortcode(this.view.state);
+    if (!current || this.readOnly) return;
+    const t = this.t;
+    openDialog(this.root, {
+      title: t.shortcodeEdit,
+      closeLabel: t.close,
+      submitLabel: t.save,
+      cancelLabel: t.cancel,
+      fields: [{ name: 'text', label: t.shortcode, type: 'text', value: current.node.attrs.text as string }],
+      extraAction: { label: t.remove, onClick: () => this.dispatch(this.view.state.tr.delete(current.pos, current.pos + 1)) },
+      validate: (values) => (/^\[[^[\]\n]+\]$/.test(String(values.text).trim()) ? null : t.shortcodeInvalid),
+      onSubmit: (values) => {
+        const tr = this.view.state.tr.setNodeMarkup(current.pos, undefined, { text: String(values.text).trim() });
+        this.dispatch(tr.setSelection(NodeSelection.create(tr.doc, current.pos)));
+      },
+      onClose: () => this.view.focus()
+    });
+  }
+
+  // ---------- templates ----------
+
+  hasTemplates(): boolean {
+    return !!this.options.templates?.length;
+  }
+
+  /** Opens the template dialog (templates option). The chosen template is inserted at the cursor. */
+  openTemplates(): void {
+    if (this.readOnly || this.sourceMode || !this.options.templates?.length) return;
+    openTemplateDialog(this.root, this.options.templates, this.t, (html) => this.insertBlocks(html), () => this.view.focus());
+  }
+
+  /**
+   * Inserts HTML as whole blocks: in place of an empty paragraph, otherwise after the block with the cursor
+   * (so a template's heading does not merge into the current paragraph).
+   */
+  insertBlocks(html: string): void {
+    if (this.readOnly || this.sourceMode) return;
+    const content = parseHtml(html).content;
+    const state = this.view.state;
+    const $from = state.selection.$from;
+    const tr = state.tr;
+    let end: number;
+    if ($from.depth === 1 && $from.parent.isTextblock && $from.parent.content.size === 0) {
+      tr.replaceWith($from.before(), $from.after(), content);
+      end = $from.before() + content.size;
+    } else {
+      const pos = $from.depth >= 1 ? $from.after(1) : state.selection.to;
+      tr.insert(pos, content);
+      end = pos + content.size;
+    }
+    tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(end, tr.doc.content.size)), -1));
+    this.dispatch(tr.scrollIntoView());
+  }
+
+  // ---------- emoji ----------
+
+  /** Opens the emoji picker under a toolbar button (or another element). */
+  openEmojiPicker(anchor: HTMLElement): void {
+    if (this.readOnly || this.sourceMode) return;
+    const t = this.t;
+    const data = emojiData();
+    const icon: Record<string, string> = { smileys: '😀', people: '👋', animals: '🐶', food: '🍔', travel: '✈️', activities: '⚽', objects: '💡', symbols: '❤️' };
+    const labels: Record<string, string> = {
+      smileys: t.emojiSmileys, people: t.emojiPeople, animals: t.emojiNature, food: t.emojiFood,
+      travel: t.emojiTravel, activities: t.emojiActivities, objects: t.emojiObjects, symbols: t.emojiSymbols
+    };
+    showEmojiPicker(anchor, this.root, {
+      label: t.emoji,
+      searchLabel: t.emojiSearch,
+      recentLabel: t.emojiRecent,
+      noResults: t.noMatches,
+      categories: EMOJI_CATEGORIES.map((id) => ({ id, label: labels[id], icon: icon[id], items: data[id] })),
+      search: (q) => searchEmoji(q),
+      onPick: (emoji) => {
+        this.dispatch(this.view.state.tr.insertText(emoji).scrollIntoView());
+        this.view.focus();
+      }
     });
   }
 

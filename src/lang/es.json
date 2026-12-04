@@ -138,5 +138,22 @@
   "replacedCount": "{count} reemplazados",
   "draftFound": "Se encontró un borrador sin guardar del {time}.",
   "draftRestore": "Restaurar borrador",
-  "draftDiscard": "Descartar"
+  "draftDiscard": "Descartar",
+  "emoji": "Emoji",
+  "emojiSearch": "Buscar emoji",
+  "emojiRecent": "Usados recientemente",
+  "emojiSmileys": "Emoticonos",
+  "emojiPeople": "Personas y gestos",
+  "emojiNature": "Animales y naturaleza",
+  "emojiFood": "Comida y bebida",
+  "emojiTravel": "Viajes y lugares",
+  "emojiActivities": "Actividades",
+  "emojiObjects": "Objetos",
+  "emojiSymbols": "Símbolos",
+  "template": "Insertar plantilla",
+  "templateEmpty": "No hay plantillas.",
+  "templateLoadFailed": "No se pudo cargar la plantilla.",
+  "shortcode": "Shortcode",
+  "shortcodeEdit": "Editar shortcode",
+  "shortcodeInvalid": "Escribe el shortcode entre corchetes, por ejemplo [gallery id=\"3\"]."
 }

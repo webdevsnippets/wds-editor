@@ -138,5 +138,22 @@
   "replacedCount": "已替换 {count} 处",
   "draftFound": "发现 {time} 的未保存草稿。",
   "draftRestore": "恢复草稿",
-  "draftDiscard": "放弃"
+  "draftDiscard": "放弃",
+  "emoji": "表情符号",
+  "emojiSearch": "搜索表情符号",
+  "emojiRecent": "最近使用",
+  "emojiSmileys": "笑脸与表情",
+  "emojiPeople": "人物与手势",
+  "emojiNature": "动物与自然",
+  "emojiFood": "食物与饮料",
+  "emojiTravel": "旅行与地点",
+  "emojiActivities": "活动",
+  "emojiObjects": "物体",
+  "emojiSymbols": "符号",
+  "template": "插入模板",
+  "templateEmpty": "暂无模板。",
+  "templateLoadFailed": "无法加载模板。",
+  "shortcode": "短代码",
+  "shortcodeEdit": "编辑短代码",
+  "shortcodeInvalid": "请将短代码写在方括号内，例如 [gallery id=\"3\"]。"
 }

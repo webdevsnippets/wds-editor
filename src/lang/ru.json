@@ -138,5 +138,22 @@
   "replacedCount": "Заменено: {count}",
   "draftFound": "Найден несохранённый черновик от {time}.",
   "draftRestore": "Восстановить черновик",
-  "draftDiscard": "Удалить"
+  "draftDiscard": "Удалить",
+  "emoji": "Эмодзи",
+  "emojiSearch": "Поиск эмодзи",
+  "emojiRecent": "Недавно использованные",
+  "emojiSmileys": "Смайлики",
+  "emojiPeople": "Люди и жесты",
+  "emojiNature": "Животные и природа",
+  "emojiFood": "Еда и напитки",
+  "emojiTravel": "Путешествия и места",
+  "emojiActivities": "Занятия",
+  "emojiObjects": "Объекты",
+  "emojiSymbols": "Символы",
+  "template": "Вставить шаблон",
+  "templateEmpty": "Шаблонов нет.",
+  "templateLoadFailed": "Не удалось загрузить шаблон.",
+  "shortcode": "Шорткод",
+  "shortcodeEdit": "Изменить шорткод",
+  "shortcodeInvalid": "Напишите шорткод в квадратных скобках, например [gallery id=\"3\"]."
 }

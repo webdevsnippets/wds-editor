@@ -138,5 +138,22 @@
   "replacedCount": "{count} ersetzt",
   "draftFound": "Es wurde ein nicht gespeicherter Entwurf vom {time} gefunden.",
   "draftRestore": "Entwurf wiederherstellen",
-  "draftDiscard": "Verwerfen"
+  "draftDiscard": "Verwerfen",
+  "emoji": "Emoji",
+  "emojiSearch": "Emoji suchen",
+  "emojiRecent": "Zuletzt verwendet",
+  "emojiSmileys": "Smileys",
+  "emojiPeople": "Personen und Gesten",
+  "emojiNature": "Tiere und Natur",
+  "emojiFood": "Essen und Trinken",
+  "emojiTravel": "Reisen und Orte",
+  "emojiActivities": "Aktivitäten",
+  "emojiObjects": "Objekte",
+  "emojiSymbols": "Symbole",
+  "template": "Vorlage einfügen",
+  "templateEmpty": "Keine Vorlagen vorhanden.",
+  "templateLoadFailed": "Die Vorlage konnte nicht geladen werden.",
+  "shortcode": "Shortcode",
+  "shortcodeEdit": "Shortcode bearbeiten",
+  "shortcodeInvalid": "Schreiben Sie den Shortcode in eckigen Klammern, zum Beispiel [gallery id=\"3\"]."
 }

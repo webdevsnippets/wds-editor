@@ -19,6 +19,8 @@ export function serializeHtml(doc: PMNode): string {
   container.append(serializer.serializeFragment(doc.content));
   // Browsers rewrite style attributes ("rgb(37, 99, 235);", "0px"); keep the output stable and readable
   container.querySelectorAll('[style]').forEach((el) => el.setAttribute('style', tidyStyle(el.getAttribute('style') ?? '')));
+  // Shortcodes are plain text in the output
+  container.querySelectorAll('wds-sc').forEach((el) => el.replaceWith(el.textContent ?? ''));
   return container.innerHTML;
 }
 

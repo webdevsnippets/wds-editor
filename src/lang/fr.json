@@ -138,5 +138,22 @@
   "replacedCount": "{count} remplacé(s)",
   "draftFound": "Un brouillon non enregistré du {time} a été trouvé.",
   "draftRestore": "Restaurer le brouillon",
-  "draftDiscard": "Ignorer"
+  "draftDiscard": "Ignorer",
+  "emoji": "Emoji",
+  "emojiSearch": "Rechercher un emoji",
+  "emojiRecent": "Récemment utilisés",
+  "emojiSmileys": "Smileys",
+  "emojiPeople": "Personnes et gestes",
+  "emojiNature": "Animaux et nature",
+  "emojiFood": "Nourriture et boissons",
+  "emojiTravel": "Voyages et lieux",
+  "emojiActivities": "Activités",
+  "emojiObjects": "Objets",
+  "emojiSymbols": "Symboles",
+  "template": "Insérer un modèle",
+  "templateEmpty": "Aucun modèle.",
+  "templateLoadFailed": "Le modèle n'a pas pu être chargé.",
+  "shortcode": "Shortcode",
+  "shortcodeEdit": "Modifier le shortcode",
+  "shortcodeInvalid": "Écrivez le shortcode entre crochets, par exemple [gallery id=\"3\"]."
 }

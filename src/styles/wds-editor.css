@@ -1511,3 +1511,183 @@ select.wds-input {
   padding: 0 12px;
   font-size: 13px;
 }
+
+/* ---------- emoji picker ---------- */
+
+.wds-emoji-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(332px, calc(100vw - 16px));
+  padding: 8px;
+  gap: 6px;
+}
+
+.wds-emoji-picker .wds-emoji-search {
+  height: 34px;
+  font-size: 14px;
+}
+
+.wds-emoji-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--wds-border);
+  padding-bottom: 4px;
+}
+
+.wds-emoji-tabs.is-searching {
+  opacity: 0.5;
+}
+
+.wds-emoji-tab {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wds-emoji-tab:hover,
+.wds-emoji-tab.is-active {
+  background: var(--wds-active-bg);
+}
+
+.wds-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wds-emoji {
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.wds-emoji:hover,
+.wds-emoji:focus-visible {
+  background: var(--wds-hover);
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--wds-accent);
+}
+
+.wds-emoji-empty {
+  margin: 8px 0;
+  color: var(--wds-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.wds-emoji-empty[hidden] {
+  display: none;
+}
+
+/* ---------- templates ---------- */
+
+.wds-dialog.wds-templates {
+  width: min(880px, calc(100vw - 32px));
+}
+
+.wds-templates-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) 1fr;
+  gap: 12px;
+  padding: 12px 20px;
+  min-height: 320px;
+  max-height: calc(100vh - 200px);
+}
+
+.wds-templates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.wds-templates-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--wds-border);
+  border-radius: 8px;
+  background: var(--wds-bg);
+  color: var(--wds-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.wds-templates-item span {
+  color: var(--wds-muted);
+  font-size: 12px;
+}
+
+.wds-templates-item:hover {
+  background: var(--wds-hover);
+}
+
+.wds-templates-item[aria-selected="true"] {
+  border-color: var(--wds-accent);
+  box-shadow: inset 0 0 0 1px var(--wds-accent);
+  background: var(--wds-active-bg);
+}
+
+.wds-templates-preview {
+  overflow: auto;
+  border: 1px solid var(--wds-border);
+  border-radius: 8px;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.wds-templates-preview.is-loading {
+  opacity: 0.5;
+}
+
+@media (max-width: 640px) {
+  .wds-templates-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .wds-templates-list {
+    max-height: 160px;
+  }
+}
+
+/* ---------- shortcodes ---------- */
+
+.wds-content .wds-shortcode {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 6px;
+  border: 1px solid var(--wds-quote);
+  border-radius: 4px;
+  background: var(--wds-code-bg);
+  color: var(--wds-active-text);
+  font-family: var(--wds-mono);
+  font-size: 0.85em;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.wds-content .wds-shortcode.ProseMirror-selectednode {
+  outline: 2px solid var(--wds-accent);
+  outline-offset: 1px;
+}

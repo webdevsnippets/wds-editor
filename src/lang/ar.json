@@ -138,5 +138,22 @@
   "replacedCount": "تم الاستبدال: {count}",
   "draftFound": "تم العثور على مسودة غير محفوظة من {time}.",
   "draftRestore": "استعادة المسودة",
-  "draftDiscard": "تجاهل"
+  "draftDiscard": "تجاهل",
+  "emoji": "إيموجي",
+  "emojiSearch": "بحث عن إيموجي",
+  "emojiRecent": "المستخدمة مؤخرًا",
+  "emojiSmileys": "الوجوه",
+  "emojiPeople": "الأشخاص والإيماءات",
+  "emojiNature": "الحيوانات والطبيعة",
+  "emojiFood": "الطعام والشراب",
+  "emojiTravel": "السفر والأماكن",
+  "emojiActivities": "الأنشطة",
+  "emojiObjects": "الأشياء",
+  "emojiSymbols": "الرموز",
+  "template": "إدراج قالب",
+  "templateEmpty": "لا توجد قوالب.",
+  "templateLoadFailed": "تعذر تحميل القالب.",
+  "shortcode": "الكود القصير",
+  "shortcodeEdit": "تحرير الكود القصير",
+  "shortcodeInvalid": "اكتب الكود القصير بين أقواس مربعة، مثل [gallery id=\"3\"]."
 }
