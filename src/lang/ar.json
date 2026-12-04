@@ -155,5 +155,9 @@
   "templateLoadFailed": "تعذر تحميل القالب.",
   "shortcode": "الكود القصير",
   "shortcodeEdit": "تحرير الكود القصير",
-  "shortcodeInvalid": "اكتب الكود القصير بين أقواس مربعة، مثل [gallery id=\"3\"]."
+  "shortcodeInvalid": "اكتب الكود القصير بين أقواس مربعة، مثل [gallery id=\"3\"].",
+  "codeLanguage": "لغة الكود",
+  "codePlain": "نص عادي",
+  "slashMenu": "إدراج كتلة",
+  "bubbleToolbar": "تنسيق النص"
 }

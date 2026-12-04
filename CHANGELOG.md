@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 (2026-12-04)
+
+- "/" menu: type `/` at the start of a paragraph to insert headings, lists, quotes, code blocks, tables, images, videos
+  and templates; filter by typing (`slashMenu` option).
+- Toolbar above selected text with bold, italic, underline, strike, code, link and colors (`bubbleToolbar` option).
+- Code blocks: language picker, syntax colors while editing (`codeLanguages`, `codeHighlight`), `Tab` inserts spaces.
+  The HTML stays `<pre><code class="language-x">` for Prism or highlight.js.
+- Markdown: `getMarkdown()`, `setMarkdown()`, `insertMarkdown()`, pasted Markdown text is formatted (`markdownPaste`),
+  `markdownToHtml` and `htmlToMarkdown` exports. Uses marked for Markdown → HTML.
+- 4 new UI texts in all 11 languages.
+
 ## 1.3.1 (2026-12-04)
 
 - The `Template`, `ShortcodeDefinition` and `AutosaveOptions` types are exported from the package.

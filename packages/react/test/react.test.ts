@@ -75,7 +75,7 @@ describe('wds-editor-react', () => {
     const editor = ref.current!;
     expect(editor).toBeInstanceOf(WDSEditor);
     expect(editor.isReadOnly()).toBe(true);
-    expect(editor.root.querySelectorAll('.wds-toolbar button')).toHaveLength(2);
+    expect(editor.root.querySelectorAll(':scope > .wds-toolbar button')).toHaveLength(2);
     expect(editor.root.querySelector('.wds-counter')).toBeNull();
     await act(async () => root!.render(createElement(App, { disabled: false, theme: 'dark' })));
     expect(editor.isReadOnly()).toBe(false);

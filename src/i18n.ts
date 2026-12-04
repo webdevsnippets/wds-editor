@@ -155,7 +155,11 @@ export const en = {
   templateLoadFailed: 'The template could not be loaded.',
   shortcode: 'Shortcode',
   shortcodeEdit: 'Edit shortcode',
-  shortcodeInvalid: 'Write the shortcode in square brackets, for example [gallery id="3"].'
+  shortcodeInvalid: 'Write the shortcode in square brackets, for example [gallery id="3"].',
+  codeLanguage: 'Code language',
+  codePlain: 'Plain text',
+  slashMenu: 'Insert block',
+  bubbleToolbar: 'Text formatting'
 };
 
 export type Messages = typeof en;
@@ -318,7 +322,11 @@ export const tr: Messages = {
   templateLoadFailed: 'Şablon yüklenemedi.',
   shortcode: 'Kısa kod',
   shortcodeEdit: 'Kısa kodu düzenle',
-  shortcodeInvalid: 'Kısa kodu köşeli parantez içinde yazın, örneğin [gallery id="3"].'
+  shortcodeInvalid: 'Kısa kodu köşeli parantez içinde yazın, örneğin [gallery id="3"].',
+  codeLanguage: 'Kod dili',
+  codePlain: 'Düz metin',
+  slashMenu: 'Blok ekle',
+  bubbleToolbar: 'Metin biçimlendirme'
 };
 
 const builtIn: Record<string, Messages> = { en, tr };

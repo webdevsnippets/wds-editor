@@ -155,5 +155,9 @@
   "templateLoadFailed": "Le modèle n'a pas pu être chargé.",
   "shortcode": "Shortcode",
   "shortcodeEdit": "Modifier le shortcode",
-  "shortcodeInvalid": "Écrivez le shortcode entre crochets, par exemple [gallery id=\"3\"]."
+  "shortcodeInvalid": "Écrivez le shortcode entre crochets, par exemple [gallery id=\"3\"].",
+  "codeLanguage": "Langage du code",
+  "codePlain": "Texte brut",
+  "slashMenu": "Insérer un bloc",
+  "bubbleToolbar": "Mise en forme du texte"
 }

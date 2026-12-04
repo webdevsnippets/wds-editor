@@ -72,6 +72,11 @@ npm install wds-editor wds-editor-react   # or wds-editor-vue, wds-editor-angula
 | `contentStyle` | – | Extra CSS for the content area. |
 | `templates` | – | `[{ title, description, html }]` or `{ title, url }`: content for the template button. |
 | `shortcodes` | – | `['gallery', { name: 'button', label: 'Button', insert: '[button url=""]Text[/button]' }]` |
+| `codeLanguages` | 19 languages | Languages of the code block picker: `['javascript', 'php', { value: 'twig', label: 'Twig' }]`. |
+| `codeHighlight` | `true` | Syntax colors in code blocks while editing; the HTML stays plain. |
+| `markdownPaste` | `true` | Pasted plain text that looks like Markdown becomes formatted content. |
+| `slashMenu` | `true` | `/` at the start of a paragraph opens a menu of blocks. |
+| `bubbleToolbar` | bold … highlight | Items of the small toolbar above selected text (like `toolbar`), or `false`. |
 | `autosave` | `false` | `true` or `{ key, delay, expires }`: keeps a draft in localStorage. See "Autosave". |
 | `fileManager` | – | Enables the file manager, see below. |
 | `colors` | built-in palettes | `{ text: ['#dc2626', ...], highlight: ['#fef08a', ...] }`, hex colors only. |
@@ -194,6 +199,32 @@ WDSEditor.init({
 click one to edit it. The HTML keeps them as plain text, so your CMS renders them as before. Only the configured names
 are recognized, and codes inside inline code stay text. API: `editor.insertShortcode('[gallery id="3"]')`.
 
+## Code blocks
+
+Pick the language in the corner of a code block; the editor colors the code while you write and `Tab` inserts two
+spaces. The HTML stays plain, `<pre><code class="language-php">…</code></pre>`, so Prism or highlight.js on your site
+does the final highlighting. Limit the list with `codeLanguages`, turn the colors off with `codeHighlight: false`.
+
+## Markdown
+
+```js
+editor.getMarkdown();                        // GitHub-flavored Markdown
+editor.setMarkdown('# Title\n\nSome **bold** text');
+editor.insertMarkdown('- one\n- two');
+```
+
+Pasting text that looks like Markdown (from a README, a chat or a code editor) formats it; plain paste mode and code
+blocks keep it as text, and `markdownPaste: false` turns this off. What Markdown cannot express (underline, colors,
+captions, videos, sized images) is written as inline HTML. Markdown goes through the same safe schema as HTML.
+`markdownToHtml(md)` and `htmlToMarkdown(html)` are exported for use outside an editor.
+
+## "/" menu and selection toolbar
+
+Type `/` at the start of a paragraph (or after a space) to insert a heading, list, quote, code block, table, image,
+video or template; keep typing to filter, `Enter` inserts. Selecting text shows a small toolbar above it with bold,
+italic, underline, strike, code, link and colors. Change its items with `bubbleToolbar: 'bold italic link'`, or turn
+the features off with `slashMenu: false` and `bubbleToolbar: false`.
+
 ## Tables, images and paste
 
 - **Tables:** the table button shows a size picker; inside a table it opens the row / column menu
@@ -270,6 +301,7 @@ names and never overwrites files. **Add your own authentication before going liv
 editor.getHTML();            // clean HTML ("" when empty)
 editor.setHTML('<p>Hi</p>');
 editor.insertHTML('<strong>at cursor</strong>');
+editor.getMarkdown();              // and setMarkdown(md), insertMarkdown(md)
 editor.insertImage({ src: '/img/a.jpg', alt: 'A', width: 400, align: 'center' });
 editor.insertImage({ src: '/img/b.jpg', alt: 'B', caption: true });   // <figure>
 editor.openFileManager('image');   // or 'file'
@@ -299,7 +331,7 @@ WDSEditor.version;
 ## Keyboard and markdown shortcuts
 
 `Ctrl+B / I / U`, `Ctrl+K` (link), `Ctrl+F` (find and replace), `Ctrl+Z / Y`, `Tab / Shift+Tab` in lists.
-Typing `# ` … `#### ` makes a heading, `> ` a quote, `- ` or `1. ` a list, three backticks a code block and `---` a rule.
+Typing `# ` … `#### ` makes a heading, `> ` a quote, `- ` or `1. ` a list, three backticks a code block and `---` a rule. `/` opens the block menu; `Tab` in a code block inserts two spaces.
 
 ## Security
 

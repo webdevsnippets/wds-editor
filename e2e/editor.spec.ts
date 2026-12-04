@@ -17,7 +17,7 @@ async function open(page: Page, html = '<p></p>') {
 }
 
 const getHTML = (page: Page) => page.evaluate(() => window.editor.getHTML());
-const tool = (page: Page, name: string) => page.locator(`.wds-toolbar [data-item="${name}"]`);
+const tool = (page: Page, name: string) => page.locator(`.wds-editor > .wds-toolbar [data-item="${name}"]`);
 
 /** A real PNG made by the browser's canvas, as upload payload. */
 async function makePng(page: Page, w: number, h: number, label: string) {

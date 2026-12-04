@@ -29,8 +29,14 @@ import { siteStyles } from './contentcss';
 import { VideoView, videoEmbedUrl } from './video';
 import { FindPanel, findPlugin } from './find';
 import { Autosave, type AutosaveOptions } from './autosave';
+import { codeHighlight, CodeBlockView, normalizeLanguages, type CodeLanguage } from './highlight';
+import { markdownToHtml, docToMarkdown, looksLikeMarkdown, hasSemanticHtml } from './markdown';
+import { slashPlugin, type SlashItem } from './ui/slash';
+import { BubbleToolbar, DEFAULT_BUBBLE_TOOLBAR } from './ui/bubble';
+import { setBlock, toggleList, toggleBlockquote, insertHorizontalRule } from './commands';
+import { icons } from './ui/icons';
 
-export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition };
+export type { FileManagerOptions, FileItem, AutosaveOptions, Template, ShortcodeDefinition, CodeLanguage };
 
 export type Theme = 'light' | 'dark' | 'auto';
 
@@ -84,6 +90,19 @@ export interface WDSEditorOptions {
    * true, or { key, delay, expires }. Submitting the form removes the draft. See README "Autosave".
    */
   autosave?: boolean | AutosaveOptions;
+  /**
+   * Languages of the code block picker: names from the built-in list ("javascript", "php") or { value, label }.
+   * The HTML is <pre><code class="language-x">, ready for Prism or highlight.js. Default: 19 common languages.
+   */
+  codeLanguages?: Array<string | CodeLanguage>;
+  /** Syntax colors in code blocks while editing (the HTML stays plain). Default true. */
+  codeHighlight?: boolean;
+  /** Pasted plain text that looks like Markdown becomes formatted content. Default true. */
+  markdownPaste?: boolean;
+  /** "/" at the start of a paragraph opens a menu of blocks to insert. Default true. */
+  slashMenu?: boolean;
+  /** Small toolbar above selected text: item names like the toolbar option, or false. */
+  bubbleToolbar?: string | string[] | false;
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
@@ -153,6 +172,7 @@ export class WDSEditor {
   private readonly findPanel: FindPanel;
   private readonly autosave: Autosave | null;
   private readonly shortcodes: ShortcodeDefinition[];
+  private readonly bubble: BubbleToolbar | null;
   private notice: HTMLElement | null = null;
   private noticeTimer = 0;
   private readonly onFormSubmit = () => {
@@ -219,9 +239,11 @@ export class WDSEditor {
       doc: parseHtml(initial),
       plugins: [
         ...(shortcodePlugin(schema, shortcodeNames) ? [shortcodePlugin(schema, shortcodeNames)!] : []),
+        ...(options.slashMenu !== false ? [slashPlugin(this.root, () => this.slashItems(), { menu: this.t.slashMenu })] : []),
         tableEditing(),
         keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, 'Mod-f': () => (this.openFind(), true) }),
         findPlugin(),
+        ...(options.codeHighlight !== false ? [codeHighlight()] : []),
         markdownShortcuts(),
         editorKeymap({ link: () => (this.openLinkDialog(), true) }),
         baseKeys(),
@@ -241,6 +263,7 @@ export class WDSEditor {
     if (site) this.contentWrap.classList.add(site.className);
     const contentClass = ['wds-content', options.contentClass?.trim()].filter(Boolean).join(' ');
 
+    const codeLanguages = normalizeLanguages(options.codeLanguages);
     const imageHooks: ImageViewHooks = {
       onEdit: () => this.openImageUrlDialog(),
       resizeLabel: this.t.resizeImage,
@@ -267,6 +290,15 @@ export class WDSEditor {
             return true;
           }
         }
+        // Markdown copied as plain text (README files, chat, code editors) becomes formatted content
+        if (data && options.markdownPaste !== false && !view.state.selection.$from.parent.type.spec.code) {
+          const text = data.getData('text/plain');
+          const html = data.getData('text/html');
+          if (text && (!html || !hasSemanticHtml(html)) && looksLikeMarkdown(text)) {
+            this.insertMarkdown(text);
+            return true;
+          }
+        }
         // Screenshots and copied images arrive as files without text; text pastes (Word, web pages) go the normal way
         if (!data?.files.length || !this.canUploadInline() || data.getData('text/plain')) return false;
         const images = [...data.files].filter((f) => f.type.startsWith('image/'));
@@ -286,11 +318,17 @@ export class WDSEditor {
         image: (node, view, getPos) => new ImageView(node, view, getPos, imageHooks),
         figure: (node, view, getPos) => new FigureView(node, view, getPos, imageHooks),
         video: (node) => new VideoView(node, () => this.openVideoDialog()),
-        shortcode: (node) => new ShortcodeView(node, () => this.openShortcodeDialog(), this.t.shortcodeEdit)
+        shortcode: (node) => new ShortcodeView(node, () => this.openShortcodeDialog(), this.t.shortcodeEdit),
+        code_block: (node, view, getPos) => new CodeBlockView(node, view, getPos, codeLanguages, { language: this.t.codeLanguage, plain: this.t.codePlain })
       },
       handleDOMEvents: {
         focus: () => (this.root.classList.add('is-focused'), this.emit('focus'), false),
-        blur: () => (this.root.classList.remove('is-focused'), this.emit('blur'), false)
+        blur: () => {
+          this.root.classList.remove('is-focused');
+          this.emit('blur');
+          setTimeout(() => this.bubble?.update(), 0);
+          return false;
+        }
       }
     });
     this.contentWrap.append(this.sourceArea);
@@ -299,6 +337,8 @@ export class WDSEditor {
     if (this.toolbar.element.childElementCount && this.toolbar.element.firstElementChild!.childElementCount) {
       this.root.append(this.toolbar.element);
     }
+    const bubbleItems = options.bubbleToolbar === undefined ? DEFAULT_BUBBLE_TOOLBAR : parseToolbar(options.bubbleToolbar);
+    this.bubble = bubbleItems.length ? new BubbleToolbar(this, this.view, bubbleItems, this.t) : null;
     this.findPanel = new FindPanel(this.view, this.t, () => this.view.focus());
     this.root.append(this.findPanel.element, this.contentWrap);
     this.autosave = options.autosave
@@ -362,6 +402,23 @@ export class WDSEditor {
     const doc = parseHtml(html);
     const tr = this.view.state.tr.replaceWith(0, this.view.state.doc.content.size, doc.content);
     this.dispatch(tr.setSelection(TextSelection.atStart(tr.doc)));
+  }
+
+  /** The content as Markdown (GitHub flavor). Underline, colors, captions and videos are kept as inline HTML. */
+  getMarkdown(): string {
+    if (this.sourceMode) this.applySource();
+    return docToMarkdown(this.view.state.doc);
+  }
+
+  /** Replaces the whole content with Markdown. The change can be undone. */
+  setMarkdown(markdown: string): void {
+    this.setHTML(markdownToHtml(markdown));
+  }
+
+  /** Inserts Markdown at the cursor (replacing the selection). */
+  insertMarkdown(markdown: string): void {
+    if (this.readOnly || this.sourceMode) return;
+    this.insertHTML(markdownToHtml(markdown));
   }
 
   /** Inserts HTML at the cursor (replacing the selection). */
@@ -936,6 +993,7 @@ export class WDSEditor {
     window.clearTimeout(this.noticeTimer);
     this.autosave?.destroy();
     closeMenus();
+    this.bubble?.destroy();
     this.view.destroy();
     document.removeEventListener('keydown', this.onKeydown);
     if (this.fullscreen) document.documentElement.classList.remove('wds-noscroll');
@@ -992,12 +1050,37 @@ export class WDSEditor {
     const state = this.view.state;
     this.toolbar.update(state);
     this.findPanel?.update(state, !this.readOnly);
+    this.bubble?.update();
     if (this.counter) {
       const text = this.getText();
       const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
       const chars = text.replace(/\n/g, '').length;
       this.counter.textContent = `${words} ${this.t.words} · ${chars} ${this.t.characters}`;
     }
+  }
+
+  /** Entries of the "/" menu; buttons that need an option (file manager, templates) appear only with it. */
+  private slashItems(): SlashItem[] {
+    const t = this.t;
+    const badge = (text: string) => `<b>${text}</b>`;
+    const items: Array<SlashItem | false> = [
+      { id: 'paragraph', label: t.paragraph, icon: badge('¶'), keywords: 'text p', run: () => this.exec(setBlock('paragraph')) },
+      { id: 'heading1', label: t.heading1, icon: badge('H1'), keywords: 'h1 title', run: () => this.exec(setBlock('heading1')) },
+      { id: 'heading2', label: t.heading2, icon: badge('H2'), keywords: 'h2 subtitle', run: () => this.exec(setBlock('heading2')) },
+      { id: 'heading3', label: t.heading3, icon: badge('H3'), keywords: 'h3', run: () => this.exec(setBlock('heading3')) },
+      { id: 'heading4', label: t.heading4, icon: badge('H4'), keywords: 'h4', run: () => this.exec(setBlock('heading4')) },
+      { id: 'bulletList', label: t.bulletList, icon: icons.bulletList, keywords: 'ul bullet list', run: () => this.exec(toggleList(schema.nodes.bullet_list)) },
+      { id: 'orderedList', label: t.orderedList, icon: icons.orderedList, keywords: 'ol numbered list', run: () => this.exec(toggleList(schema.nodes.ordered_list)) },
+      { id: 'blockquote', label: t.blockquote, icon: icons.blockquote, keywords: 'quote', run: () => this.exec(toggleBlockquote()) },
+      { id: 'codeBlock', label: t.codeBlock, icon: icons.code, keywords: 'code pre', run: () => this.exec(setBlock('codeBlock')) },
+      { id: 'table', label: t.table, icon: icons.table, keywords: 'table grid', run: () => this.exec(insertTable(3, 3)) },
+      { id: 'hr', label: t.hr, icon: icons.hr, keywords: 'hr divider line', run: () => this.exec(insertHorizontalRule) },
+      { id: 'image', label: t.image, icon: icons.image, keywords: 'image picture photo', run: () => this.openImageDialog() },
+      this.hasFileManager() && { id: 'file', label: t.file, icon: icons.file, keywords: 'file download attachment', run: () => this.openFileManager('file') },
+      { id: 'video', label: t.video, icon: icons.video, keywords: 'video youtube vimeo', run: () => this.openVideoDialog() },
+      this.hasTemplates() && { id: 'template', label: t.template, icon: icons.template, keywords: 'template', run: () => this.openTemplates() }
+    ];
+    return items.filter((item): item is SlashItem => !!item);
   }
 
   private emit(event: EditorEvent, detail?: unknown): void {

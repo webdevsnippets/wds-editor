@@ -63,7 +63,7 @@ describe('wds-editor-angular', () => {
     const editor = host.component.editor!;
     expect(fixture.nativeElement.querySelectorAll('.wds-editor')).toHaveLength(1);
     expect(editor.getHTML()).toBe('<p>One</p>');
-    expect(editor.root.querySelectorAll('.wds-toolbar button')).toHaveLength(2);
+    expect(editor.root.querySelectorAll(':scope > .wds-toolbar button')).toHaveLength(2);
 
     editor.insertHTML('<p>Two</p>');
     await fixture.whenStable();

@@ -155,5 +155,9 @@
   "templateLoadFailed": "Die Vorlage konnte nicht geladen werden.",
   "shortcode": "Shortcode",
   "shortcodeEdit": "Shortcode bearbeiten",
-  "shortcodeInvalid": "Schreiben Sie den Shortcode in eckigen Klammern, zum Beispiel [gallery id=\"3\"]."
+  "shortcodeInvalid": "Schreiben Sie den Shortcode in eckigen Klammern, zum Beispiel [gallery id=\"3\"].",
+  "codeLanguage": "Programmiersprache",
+  "codePlain": "Nur Text",
+  "slashMenu": "Block einfügen",
+  "bubbleToolbar": "Textformatierung"
 }

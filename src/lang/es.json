@@ -155,5 +155,9 @@
   "templateLoadFailed": "No se pudo cargar la plantilla.",
   "shortcode": "Shortcode",
   "shortcodeEdit": "Editar shortcode",
-  "shortcodeInvalid": "Escribe el shortcode entre corchetes, por ejemplo [gallery id=\"3\"]."
+  "shortcodeInvalid": "Escribe el shortcode entre corchetes, por ejemplo [gallery id=\"3\"].",
+  "codeLanguage": "Lenguaje del código",
+  "codePlain": "Texto sin formato",
+  "slashMenu": "Insertar bloque",
+  "bubbleToolbar": "Formato de texto"
 }

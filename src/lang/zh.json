@@ -155,5 +155,9 @@
   "templateLoadFailed": "无法加载模板。",
   "shortcode": "短代码",
   "shortcodeEdit": "编辑短代码",
-  "shortcodeInvalid": "请将短代码写在方括号内，例如 [gallery id=\"3\"]。"
+  "shortcodeInvalid": "请将短代码写在方括号内，例如 [gallery id=\"3\"]。",
+  "codeLanguage": "代码语言",
+  "codePlain": "纯文本",
+  "slashMenu": "插入块",
+  "bubbleToolbar": "文本格式"
 }

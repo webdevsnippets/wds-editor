@@ -155,5 +155,9 @@
   "templateLoadFailed": "Не удалось загрузить шаблон.",
   "shortcode": "Шорткод",
   "shortcodeEdit": "Изменить шорткод",
-  "shortcodeInvalid": "Напишите шорткод в квадратных скобках, например [gallery id=\"3\"]."
+  "shortcodeInvalid": "Напишите шорткод в квадратных скобках, например [gallery id=\"3\"].",
+  "codeLanguage": "Язык кода",
+  "codePlain": "Обычный текст",
+  "slashMenu": "Вставить блок",
+  "bubbleToolbar": "Форматирование текста"
 }

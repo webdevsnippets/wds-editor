@@ -53,10 +53,17 @@ export function editorKeymap(actions: { link: Command }): Plugin {
     'Shift-Enter': hardBreak,
     'Mod-Enter': hardBreak,
     Enter: splitListItem(schema.nodes.list_item),
-    Tab: indent,
+    Tab: chainCommands(codeTab, indent),
     'Shift-Tab': outdent
   });
 }
+
+/** Tab in a code block inserts two spaces instead of leaving the editor. */
+const codeTab: Command = (state, dispatch) => {
+  if (!state.selection.$from.parent.type.spec.code) return false;
+  if (dispatch) dispatch(state.tr.insertText('  ').scrollIntoView());
+  return true;
+};
 
 export const baseKeys = (): Plugin => keymap(baseKeymap);
 

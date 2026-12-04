@@ -155,5 +155,9 @@
   "templateLoadFailed": "テンプレートを読み込めませんでした。",
   "shortcode": "ショートコード",
   "shortcodeEdit": "ショートコードを編集",
-  "shortcodeInvalid": "ショートコードは角括弧で囲んで入力してください。例: [gallery id=\"3\"]"
+  "shortcodeInvalid": "ショートコードは角括弧で囲んで入力してください。例: [gallery id=\"3\"]",
+  "codeLanguage": "コードの言語",
+  "codePlain": "プレーンテキスト",
+  "slashMenu": "ブロックを挿入",
+  "bubbleToolbar": "テキストの書式"
 }

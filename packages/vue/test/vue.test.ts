@@ -62,7 +62,7 @@ describe('wds-editor-vue', () => {
     );
     const editor = comp.value!.editor!;
     expect(editor.isReadOnly()).toBe(true);
-    expect(editor.root.querySelectorAll('.wds-toolbar button')).toHaveLength(2);
+    expect(editor.root.querySelectorAll(':scope > .wds-toolbar button')).toHaveLength(2);
     expect(editor.root.querySelector('.wds-counter')).toBeNull();
     disabled.value = false;
     theme.value = 'dark';
