@@ -65,6 +65,7 @@ Each link goes to the documentation with examples.
 - **[Image editor](https://webdevsnippets.com/wds-editor#image-editor)**: crop, rotate, flip, resize and convert to WebP in the browser; scale down large uploads automatically.
 - **[Accessibility check](https://webdevsnippets.com/wds-editor#accessibility)**: missing alt text, skipped headings, vague links, low contrast, with quick fixes.
 - **[Inline mode and version history](https://webdevsnippets.com/wds-editor#inline-versions)**: edit page sections in place with a floating toolbar; compare and restore earlier versions.
+- **[Word, PDF and HTML export](https://webdevsnippets.com/wds-editor#export)**: download the content as a .docx file made in the browser, print or save it as PDF, or save a complete HTML page.
 - **[Presets](https://webdevsnippets.com/wds-editor#presets)**: `basic`, `standard` or `advanced` toolbars by use, from comment boxes to full page editing.
 - **[Custom buttons and "/" menu entries](https://webdevsnippets.com/wds-editor#custom-buttons)**: add your own toolbar buttons and block shortcuts.
 - **[Tables, images and paste](https://webdevsnippets.com/wds-editor#tables-images)**: merge and split cells, image captions and resize, clean paste from Word (lists included), Google Docs and Excel.

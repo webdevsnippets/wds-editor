@@ -35,6 +35,8 @@ import { BubbleToolbar } from './ui/bubble';
 import { InlineChrome } from './ui/inline';
 import { openVersionPanel } from './ui/versionpanel';
 import { VersionStore, type Version, type VersionOptions } from './versions';
+import { printDocument, htmlDocument, absoluteUrls, downloadBlob, fileName } from './print';
+import type { DocxImage } from './docx';
 import { setBlock, toggleList, toggleBlockquote, insertHorizontalRule } from './commands';
 import { icons } from './ui/icons';
 import { normalizeImageOptions, prepareUpload, canEditType, type ImageOptions, type NormalizedImageOptions } from './image';
@@ -113,6 +115,12 @@ export interface WDSEditorOptions {
    * and on demand, with a "versions" toolbar button to compare and restore them. true or { key, max, interval }.
    */
   versions?: boolean | VersionOptions;
+  /**
+   * Word, PDF and HTML export ("export" toolbar menu, exportDocx(), print(), downloadHtml()).
+   * title: document title and file name (default: the first heading); pageSize 'a4' (default) or 'letter';
+   * loadImage: loads images for Word files yourself (default fetch(), so images from other sites need CORS).
+   */
+  export?: ExportOptions;
   /** Show the word / character counter. Default true. */
   wordCount?: boolean;
   /**
@@ -199,10 +207,19 @@ export interface WDSEditorOptions {
   onChange?: (html: string, editor: WDSEditor) => void;
 }
 
-export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect' | 'limit' | 'versionRestore';
+export interface ExportOptions {
+  title?: string;
+  pageSize?: 'a4' | 'letter';
+  loadImage?: (src: string) => Promise<DocxImage | null>;
+}
+
+export type ExportFormat = 'docx' | 'pdf' | 'html';
+
+export type EditorEvent = 'change' | 'focus' | 'blur' | 'init' | 'destroy' | 'upload' | 'fileSelect' | 'limit' | 'versionRestore' | 'export';
 /**
  * "upload" and "fileSelect" pass the file object ({url, name, ...}) as the second argument;
- * "limit" (a change was refused by maxLength / maxWords) passes { words, characters }.
+ * "limit" (a change was refused by maxLength / maxWords) passes { words, characters };
+ * "export" passes { format: 'docx' | 'pdf' | 'html', filename? }.
  */
 type Listener = (editor: WDSEditor, detail?: unknown) => void;
 
@@ -1244,6 +1261,115 @@ export class WDSEditor {
       restore: (version) => this.restoreVersion(version.id),
       onClose: () => this.view.focus()
     });
+  }
+
+  // ---------- export ----------
+
+  /** Title used for exported files: the export.title option, else the first heading, else "Document". */
+  getDocumentTitle(): string {
+    if (this.options.export?.title) return this.options.export.title;
+    let title = '';
+    this.exportDoc().descendants((node) => {
+      if (title) return false;
+      if (node.type.name === 'heading' && node.textContent.trim()) title = node.textContent.trim();
+      return !title;
+    });
+    return title.slice(0, 120) || 'Document';
+  }
+
+  private exportDoc() {
+    return this.sourceMode ? parseHtml(this.getHTML()) : this.view.state.doc;
+  }
+
+  private exportPage() {
+    const css = this.options.contentCss ?? this.snippets?.css ?? undefined;
+    return {
+      title: this.getDocumentTitle(),
+      html: absoluteUrls(this.getHTML(), document.baseURI),
+      lang: this.root.lang || document.documentElement.lang || undefined,
+      dir: (getComputedStyle(this.root).direction === 'rtl' ? 'rtl' : 'ltr') as 'ltr' | 'rtl',
+      css: (Array.isArray(css) ? css : css ? [css] : []).map((href) => new URL(href, document.baseURI).href),
+      style: this.options.contentStyle,
+      className: this.options.contentClass,
+      pageSize: this.options.export?.pageSize
+    };
+  }
+
+  /**
+   * The content as a Word file (.docx Blob), made in the browser. Images are fetched and embedded; the ones that
+   * cannot be loaded (other sites without CORS) keep their alt text.
+   */
+  async exportDocx(): Promise<Blob> {
+    const { createDocx, fetchDocxImage } = await import('./docx');
+    const load = this.options.export?.loadImage ?? fetchDocxImage;
+    let missing = 0;
+    const blob = await createDocx(this.exportDoc(), {
+      title: this.getDocumentTitle(),
+      pageSize: this.options.export?.pageSize,
+      rtl: getComputedStyle(this.root).direction === 'rtl',
+      baseUrl: document.baseURI,
+      loadImage: async (src) => {
+        const image = await load(src).catch(() => null);
+        if (!image) missing++;
+        return image;
+      }
+    });
+    this.lastExportMissing = missing;
+    return blob;
+  }
+
+  private lastExportMissing = 0;
+
+  /** Saves the content as a Word file. Default name: the document title. */
+  async downloadDocx(filename?: string): Promise<void> {
+    const name = filename ?? fileName(this.getDocumentTitle(), 'docx');
+    try {
+      downloadBlob(await this.exportDocx(), name);
+    } catch (error) {
+      console.error('[WDS Editor] Word export failed:', error);
+      this.showNotice(this.t.exportFailed);
+      return;
+    }
+    if (this.lastExportMissing) this.showNotice(format(this.t.exportImagesMissing, { count: this.lastExportMissing }));
+    this.emit('export', { format: 'docx', filename: name });
+  }
+
+  /** Opens the browser's print dialog with only the content; it offers "Save as PDF". */
+  async print(): Promise<void> {
+    try {
+      await printDocument(this.exportPage());
+      this.emit('export', { format: 'pdf' });
+    } catch (error) {
+      console.error('[WDS Editor] Print failed:', error);
+      this.showNotice(this.t.exportFailed);
+    }
+  }
+
+  /** The content as a complete HTML page (with a small stylesheet, or the contentCss files). */
+  getHtmlDocument(): string {
+    return htmlDocument(this.exportPage());
+  }
+
+  /** Saves the content as an .html file. */
+  downloadHtml(filename?: string): void {
+    const name = filename ?? fileName(this.getDocumentTitle(), 'html');
+    downloadBlob(new Blob([this.getHtmlDocument()], { type: 'text/html;charset=utf-8' }), name);
+    this.emit('export', { format: 'html', filename: name });
+  }
+
+  /** Opens the export menu (Word, PDF, HTML) under a toolbar button (or another element). */
+  openExportMenu(anchor: HTMLElement): void {
+    const t = this.t;
+    showMenu(
+      anchor,
+      this.root,
+      [
+        { label: t.exportDocx, icon: icons.fileWord, run: () => void this.downloadDocx() },
+        { label: t.exportPdf, icon: icons.print, run: () => void this.print() },
+        { label: t.exportHtml, icon: icons.fileCode, run: () => this.downloadHtml() }
+      ],
+      t.export
+    );
   }
 
   /** Opens the AI action menu under a toolbar button (or another element). */

@@ -1,6 +1,6 @@
 {
   "name": "wds-editor",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Free, open source WYSIWYG HTML editor with a built-in file manager that works from a simple JSON list.",
   "keywords": [
     "wysiwyg",
@@ -32,7 +32,10 @@
     "syntax-highlighting",
     "slash-commands",
     "content-blocks",
-    "snippets"
+    "snippets",
+    "docx",
+    "word-export",
+    "pdf-export"
   ],
   "homepage": "https://webdevsnippets.com/wds-editor",
   "repository": {

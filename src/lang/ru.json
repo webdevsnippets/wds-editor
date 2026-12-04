@@ -297,5 +297,11 @@
   "versionManual": "Сохранено вами",
   "versionOpened": "При открытии страницы",
   "versionSubmit": "Отправлено с формой",
-  "versionBeforeRestore": "Перед восстановлением версии"
+  "versionBeforeRestore": "Перед восстановлением версии",
+  "export": "Экспорт",
+  "exportDocx": "Документ Word (.docx)",
+  "exportPdf": "PDF или печать",
+  "exportHtml": "HTML-файл",
+  "exportFailed": "Не удалось создать файл.",
+  "exportImagesMissing": "Не удалось добавить изображений: {count}; вместо них использован альтернативный текст."
 }

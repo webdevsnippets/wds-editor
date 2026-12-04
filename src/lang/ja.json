@@ -297,5 +297,11 @@
   "versionManual": "手動で保存",
   "versionOpened": "ページを開いたとき",
   "versionSubmit": "フォームと一緒に送信",
-  "versionBeforeRestore": "バージョンを復元する前"
+  "versionBeforeRestore": "バージョンを復元する前",
+  "export": "エクスポート",
+  "exportDocx": "Word 文書 (.docx)",
+  "exportPdf": "PDF または印刷",
+  "exportHtml": "HTML ファイル",
+  "exportFailed": "ファイルを作成できませんでした。",
+  "exportImagesMissing": "{count} 件の画像を追加できなかったため、代替テキストを使用しました。"
 }

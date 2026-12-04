@@ -297,5 +297,11 @@
   "versionManual": "Enregistrée par vous",
   "versionOpened": "À l’ouverture de la page",
   "versionSubmit": "Envoyée avec le formulaire",
-  "versionBeforeRestore": "Avant la restauration d’une version"
+  "versionBeforeRestore": "Avant la restauration d’une version",
+  "export": "Exporter",
+  "exportDocx": "Document Word (.docx)",
+  "exportPdf": "PDF ou impression",
+  "exportHtml": "Fichier HTML",
+  "exportFailed": "Le fichier n’a pas pu être créé.",
+  "exportImagesMissing": "{count} image(s) n’ont pas pu être ajoutées ; leur texte alternatif a été utilisé."
 }

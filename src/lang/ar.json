@@ -297,5 +297,11 @@
   "versionManual": "حفظته أنت",
   "versionOpened": "عند فتح الصفحة",
   "versionSubmit": "أُرسل مع النموذج",
-  "versionBeforeRestore": "قبل استعادة إصدار"
+  "versionBeforeRestore": "قبل استعادة إصدار",
+  "export": "تصدير",
+  "exportDocx": "مستند Word ‏(.docx)",
+  "exportPdf": "PDF أو طباعة",
+  "exportHtml": "ملف HTML",
+  "exportFailed": "تعذّر إنشاء الملف.",
+  "exportImagesMissing": "تعذّرت إضافة {count} من الصور، واستُخدم النص البديل بدلًا منها."
 }

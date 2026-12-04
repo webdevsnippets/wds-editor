@@ -147,6 +147,8 @@ export const toolbarItems: Record<string, ToolbarItem> = {
   ai: { type: 'button', label: 'ai', icon: icons.ai, popup: true, run: (e, b) => e.openAiMenu(b), available: (e) => e.hasAi() },
   a11y: { type: 'button', label: 'a11yCheck', icon: icons.accessibility, run: (e) => e.openAccessibilityCheck() },
   versions: { type: 'button', label: 'versions', icon: icons.versions, run: (e) => e.openVersions(), available: (e) => e.hasVersions() },
+  export: { type: 'button', label: 'export', icon: icons.export, popup: true, inSource: true, run: (e, b) => e.openExportMenu(b) },
+  print: { type: 'button', label: 'exportPdf', icon: icons.print, inSource: true, run: (e) => void e.print() },
   find: { type: 'button', label: 'findReplace', icon: icons.search, shortcut: 'Mod+F', run: (e) => e.openFind(), active: (_s, e) => e.isFindOpen() },
   table: { type: 'button', label: 'table', icon: icons.table, popup: true, run: (e, b) => e.openTableMenu(b), active: (s) => isInTable(s) },
   blockquote: { type: 'button', label: 'blockquote', icon: icons.blockquote, run: cmd(toggleBlockquote()), active: (s) => inside(s, schema.nodes.blockquote) },
@@ -172,7 +174,7 @@ export const DEFAULT_TOOLBAR = [
   'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'textColor', 'highlight', '|',
   'link', 'image', 'file', 'video', 'emoji', 'charmap', 'table', 'template', 'snippets', 'shortcode', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'outdent', 'indent', '|',
   'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineHeight', '|',
-  'hr', 'clear', 'pasteText', 'a11y', 'ai', 'versions', '|',
+  'hr', 'clear', 'pasteText', 'a11y', 'ai', 'versions', 'export', '|',
   'source', 'fullscreen'
 ];
 
@@ -200,7 +202,7 @@ export const TOOLBAR_PRESETS: Record<ToolbarPreset, readonly string[]> = {
     'link', 'image', 'file', 'video', 'table', 'emoji', 'template', 'snippets', 'shortcode', '|',
     'bulletList', 'orderedList', 'taskList', 'blockquote', '|',
     'alignLeft', 'alignCenter', 'alignRight', '|',
-    'clear', 'a11y', 'ai', 'versions', '|',
+    'clear', 'a11y', 'ai', 'versions', 'export', '|',
     'source', 'fullscreen'
   ],
   advanced: DEFAULT_TOOLBAR

@@ -297,5 +297,11 @@
   "versionManual": "Salvata da te",
   "versionOpened": "All’apertura della pagina",
   "versionSubmit": "Inviata con il modulo",
-  "versionBeforeRestore": "Prima di ripristinare una versione"
+  "versionBeforeRestore": "Prima di ripristinare una versione",
+  "export": "Esporta",
+  "exportDocx": "Documento Word (.docx)",
+  "exportPdf": "PDF o stampa",
+  "exportHtml": "File HTML",
+  "exportFailed": "Impossibile creare il file.",
+  "exportImagesMissing": "Impossibile aggiungere {count} immagine/i; è stato usato il testo alternativo."
 }

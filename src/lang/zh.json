@@ -297,5 +297,11 @@
   "versionManual": "由你保存",
   "versionOpened": "打开页面时",
   "versionSubmit": "随表单提交",
-  "versionBeforeRestore": "恢复版本之前"
+  "versionBeforeRestore": "恢复版本之前",
+  "export": "导出",
+  "exportDocx": "Word 文档 (.docx)",
+  "exportPdf": "PDF 或打印",
+  "exportHtml": "HTML 文件",
+  "exportFailed": "无法创建文件。",
+  "exportImagesMissing": "有 {count} 张图片无法添加，已改用其替代文本。"
 }

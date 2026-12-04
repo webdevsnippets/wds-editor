@@ -1,6 +1,23 @@
 # Changelog
 
-## 1.9.0 (unreleased)
+## 1.10.0 (unreleased)
+
+- Word export (`export` toolbar menu, `exportDocx()`, `downloadDocx(filename?)`): a real .docx file made in the
+  browser, with no server and no extra library. Headings, formatting, colors, fonts, links, lists (nested, numbered
+  from any start), checklists, quotes, code, tables with merged cells and header rows, images (WebP and SVG are
+  converted to PNG), captions and right-to-left text are kept; videos become links. Images from other sites need CORS
+  or the `export.loadImage` option; images that cannot be loaded keep their alt text and a notice says how many.
+- PDF and print (`print()`, `print` toolbar item): the browser's print dialog with only the content and a clean page
+  layout, where "Save as PDF" makes a PDF with selectable text. With `contentCss` the page uses your site's CSS.
+- HTML file (`downloadHtml(filename?)`, `getHtmlDocument()`): the content as a complete page with absolute image and
+  link addresses.
+- `export` option: `title` (file name and document title; default the first heading), `pageSize` (`'a4'` or
+  `'letter'`) and `loadImage`. New event `export` with `{ format, filename? }`.
+- The npm build loads the Word writer only when it is used (about 9 KB gzip).
+- 6 new UI texts in all 11 languages.
+- Types `Version`, `VersionOptions` and `VersionKind` are now exported.
+
+## 1.9.0 (2026-12-05)
 
 - Presets by use (`preset` option): `"basic"` for comments and forum posts (short toolbar, no "/" menu),
   `"standard"` for blog posts and CMS pages, `"advanced"` for everything (the default, unchanged). The `toolbar`

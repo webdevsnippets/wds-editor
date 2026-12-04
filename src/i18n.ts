@@ -297,7 +297,13 @@ export const en = {
   versionManual: "Saved by you",
   versionOpened: "When the page was opened",
   versionSubmit: "Sent with the form",
-  versionBeforeRestore: "Before restoring a version"
+  versionBeforeRestore: "Before restoring a version",
+  export: "Export",
+  exportDocx: "Word document (.docx)",
+  exportPdf: "PDF or print",
+  exportHtml: "HTML file",
+  exportFailed: "The file could not be created.",
+  exportImagesMissing: "{count} image(s) could not be added; their alt text was used instead."
 };
 
 export type Messages = typeof en;
@@ -602,7 +608,13 @@ export const tr: Messages = {
   versionManual: "Sizin kaydettiğiniz",
   versionOpened: "Sayfa açıldığında",
   versionSubmit: "Formla gönderildi",
-  versionBeforeRestore: "Bir sürüm geri yüklenmeden önce"
+  versionBeforeRestore: "Bir sürüm geri yüklenmeden önce",
+  export: "Dışa aktar",
+  exportDocx: "Word belgesi (.docx)",
+  exportPdf: "PDF veya yazdır",
+  exportHtml: "HTML dosyası",
+  exportFailed: "Dosya oluşturulamadı.",
+  exportImagesMissing: "{count} görsel eklenemedi; yerine alternatif metinleri kullanıldı."
 };
 
 const builtIn: Record<string, Messages> = { en, tr };

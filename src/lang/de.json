@@ -297,5 +297,11 @@
   "versionManual": "Von Ihnen gespeichert",
   "versionOpened": "Beim Öffnen der Seite",
   "versionSubmit": "Mit dem Formular gesendet",
-  "versionBeforeRestore": "Vor dem Wiederherstellen einer Version"
+  "versionBeforeRestore": "Vor dem Wiederherstellen einer Version",
+  "export": "Exportieren",
+  "exportDocx": "Word-Dokument (.docx)",
+  "exportPdf": "PDF oder Drucken",
+  "exportHtml": "HTML-Datei",
+  "exportFailed": "Die Datei konnte nicht erstellt werden.",
+  "exportImagesMissing": "{count} Bild(er) konnten nicht eingefügt werden; stattdessen wurde der Alternativtext verwendet."
 }
