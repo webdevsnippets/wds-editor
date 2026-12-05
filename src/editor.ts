@@ -255,6 +255,8 @@ function presetOf(options: WDSEditorOptions): ToolbarPreset {
 
 export class WDSEditor {
   static readonly version = __WDS_VERSION__;
+  /** True in the lite build (wds-editor.lite.min.js), which leaves out Markdown, AI, export and other extras. */
+  static readonly lite = __WDS_LITE__;
 
   /** Toolbar item lists of the presets, to start your own toolbar from: [...WDSEditor.presets.basic, 'image']. */
   static readonly presets = TOOLBAR_PRESETS;
@@ -364,12 +366,13 @@ export class WDSEditor {
     if (this.fileManager) {
       const images = this.imageOptions;
       if (images.maxWidth || images.maxHeight || images.format !== 'keep') this.fileManager.api.prepare = (file) => prepareUpload(file, images);
-      if (images.edit) this.fileManager.editImage = (file) => this.editImageFile(file.url, file.name, this.t.ieSaveCopy);
+      if (images.edit && !__WDS_LITE__) this.fileManager.editImage = (file) => this.editImageFile(file.url, file.name, this.t.ieSaveCopy);
     }
     for (const [name, def] of Object.entries(options.buttons ?? {})) this.customItems[name] = customToolbarItem(def);
     this.preset = presetOf(options);
     // Before the toolbar: its versions button only shows when versions are on
-    if (options.versions) {
+    if (options.versions && __WDS_LITE__) console.warn('[WDS Editor] The versions option is not part of the lite build. Load wds-editor.min.js to use it.');
+    if (options.versions && !__WDS_LITE__) {
       this.versions = new VersionStore(
         options.versions === true ? {} : options.versions,
         `${location.pathname}#${target.id || target.getAttribute('name') || 'editor'}`
@@ -421,7 +424,8 @@ export class WDSEditor {
         ...(shortcodePlugin(schema, shortcodeNames) ? [shortcodePlugin(schema, shortcodeNames)!] : []),
         ...((options.slashMenu ?? this.preset !== 'basic') ? [slashPlugin(this.root, () => this.slashItems(), { menu: this.t.slashMenu })] : []),
         tableEditing(),
-        keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, 'Mod-f': () => (this.openFind(), true) }),
+        // The lite build has no find panel: Ctrl+F stays the browser's own search
+        keymap({ Tab: nextCellOrAddRow, 'Shift-Tab': previousCell, ...(__WDS_LITE__ ? {} : { 'Mod-f': () => (this.openFind(), true) }) }),
         findPlugin(),
         ...(options.codeHighlight !== false ? [codeHighlight()] : []),
         markdownShortcuts(),
@@ -985,7 +989,7 @@ export class WDSEditor {
   /** True when the selected (or given) image can be opened in the image editor: images.edit and an uploadUrl. */
   private canEditImage(src: string): boolean {
     const name = src.split(/[?#]/)[0];
-    return !!this.fileManager?.api.canUpload && this.imageOptions.edit && !this.readOnly && canEditType('', name);
+    return !__WDS_LITE__ && !!this.fileManager?.api.canUpload && this.imageOptions.edit && !this.readOnly && canEditType('', name);
   }
 
   /**
@@ -1461,7 +1465,7 @@ export class WDSEditor {
   // ---------- templates ----------
 
   hasTemplates(): boolean {
-    return !!this.options.templates?.length;
+    return !__WDS_LITE__ && !!this.options.templates?.length;
   }
 
   /** Opens the template dialog (templates option). The chosen template is inserted at the cursor. */

@@ -231,6 +231,9 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad|od)/.test(navi
 const shortcutText = (s: string) => s.replace('Mod', isMac ? '⌘' : 'Ctrl');
 
 /** Builds the toolbar element and returns an update function called on every state change. */
+/** Toolbar items of features the lite build leaves out; they are skipped without a warning. */
+export const LITE_MISSING = new Set(['emoji', 'charmap', 'find', 'a11y', 'ai', 'versions', 'export', 'print', 'snippets', 'template', 'shortcode']);
+
 export function createToolbar(
   editor: WDSEditor,
   names: string[],
@@ -256,6 +259,7 @@ export function createToolbar(
       }
       continue;
     }
+    if (__WDS_LITE__ && !custom[name] && LITE_MISSING.has(name)) continue;
     const item = custom[name] ?? toolbarItems[name];
     if (!item) {
       console.warn(`[WDS Editor] Unknown toolbar item "${name}".`);

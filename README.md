@@ -30,6 +30,10 @@ Built on [ProseMirror](https://prosemirror.net).
 
 The editor keeps the textarea in sync, so normal form posts keep working.
 
+Need a smaller file? `wds-editor.lite.min.js` (about 130 KB gzip instead of 190 KB) has the same API and leaves out
+Markdown, AI, mentions, the snippet library, templates, version history, export and a few other extras.
+[What is in the lite build](https://webdevsnippets.com/wds-editor#lite)
+
 ## npm
 
 ```bash

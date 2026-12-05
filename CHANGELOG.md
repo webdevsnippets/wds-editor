@@ -1,6 +1,15 @@
 # Changelog
 
-## 1.10.0 (unreleased)
+## 1.11.0 (unreleased)
+
+- Lite build for pages that need a smaller editor: `dist/wds-editor.lite.min.js` (about 410 KB, 130 KB gzip,
+  instead of 580 KB and 190 KB). Same API, CSS, languages and options. It keeps text formatting, headings, lists,
+  checklists, quotes, code blocks, links, images and the file manager, video, tables, colors, fonts, alignment,
+  the HTML source view, full screen, the "/" menu, the selection toolbar, inline mode, presets, autosave and limits.
+  Left out: Markdown paste and conversion, code colors, find and replace, emoji and special characters, the image editor, the accessibility check, the AI assistant, mentions, the snippet library, templates, shortcodes, version history and Word/PDF/HTML export. Their toolbar buttons are hidden, their options log a
+  warning, and `WDSEditor.lite` is `true`.
+
+## 1.10.0 (2026-12-05)
 
 - Word export (`export` toolbar menu, `exportDocx()`, `downloadDocx(filename?)`): a real .docx file made in the
   browser, with no server and no extra library. Headings, formatting, colors, fonts, links, lists (nested, numbered
